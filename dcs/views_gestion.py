@@ -149,6 +149,25 @@ def gestion_aeronave(request, aeronave_id):
 # ============================================================
 
 @dcs_admin_required
+def gestion_aeronave_nueva(request):
+    if request.method == "POST":
+        form = AeronaveForm(request.POST, request.FILES)
+        if form.is_valid():
+            aeronave = form.save()
+            messages.success(request, f'Aeronave "{aeronave.nombre}" creada correctamente.')
+            return redirect("dcs:gestion_aeronave", aeronave_id=aeronave.id)
+    else:
+        ultimo_orden = Aeronave.objects.order_by("-orden").values_list("orden", flat=True).first()
+        form = AeronaveForm(initial={"activo": True, "orden": (ultimo_orden or 0) + 10})
+
+    return render(request, "dcs/gestion/aeronave_form.html", {
+        "form": form,
+        "aeronave": None,
+        "es_nuevo": True,
+    })
+
+
+@dcs_admin_required
 def gestion_aeronave_editar(request, aeronave_id):
     aeronave = get_object_or_404(
         Aeronave,

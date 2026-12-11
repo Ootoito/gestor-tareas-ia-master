@@ -59,13 +59,10 @@ Gestión DCS · Ootoito Missions
                 <h2>Aeronaves</h2>
             </div>
 
-            <button
-                type="button"
-                class="button button-primary"
-                disabled
-            >
+            <a href="{% url 'dcs:gestion_aeronave_nueva' %}"
+               class="button button-primary">
                 + Nueva aeronave
-            </button>
+            </a>
 
         </header>
 
@@ -80,7 +77,9 @@ Gestión DCS · Ootoito Missions
 
                         <div class="dcs-admin-aircraft-image">
 
-                            {% if aeronave.imagen %}
+                            {% if aeronave.imagen_subida %}
+                                <img src="{{ aeronave.imagen_subida.url }}" alt="{{ aeronave.nombre }}">
+                            {% elif aeronave.imagen %}
                                 <img
                                     src="{% static 'dcs/'|add:aeronave.imagen %}"
                                     alt="{{ aeronave.nombre }}"

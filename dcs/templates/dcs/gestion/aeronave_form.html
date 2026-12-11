@@ -1,40 +1,7 @@
 {% extends "dcs/base.html" %}
 {% load static %}
 
-{% block title %}
-Editar {{ aeronave.nombre }} · Gestión DCS
-<script>
-(function () {
-    const form = document.currentScript.closest('.dcs-admin')?.querySelector('form[enctype="multipart/form-data"]');
-    if (!form) return;
-    const maxBytes = 900 * 1024; // margen para el resto del POST frente al límite habitual de Nginx (1 MB)
-    const inputs = form.querySelectorAll('input[type="file"]');
-    for (const input of inputs) {
-        const aviso = document.createElement('p');
-        aviso.setAttribute('role', 'alert');
-        aviso.style.color = '#ffb3a7';
-        aviso.style.marginTop = '8px';
-        input.insertAdjacentElement('afterend', aviso);
-        const validar = () => {
-            const archivo = input.files && input.files[0];
-            if (archivo && archivo.size > maxBytes) {
-                aviso.textContent = `La imagen pesa ${(archivo.size / 1048576).toFixed(2)} MB. Para evitar el error de subida del servidor, utiliza una imagen de menos de 900 KB.`;
-                input.setCustomValidity('Imagen demasiado grande');
-                return false;
-            }
-            aviso.textContent = '';
-            input.setCustomValidity('');
-            return true;
-        };
-        input.addEventListener('change', validar);
-        form.addEventListener('submit', function (event) {
-            if (!validar()) { event.preventDefault(); input.reportValidity(); }
-        });
-    }
-})();
-</script>
-
-{% endblock %}
+{% block title %}{% if es_nuevo %}Nueva aeronave{% else %}Editar {{ aeronave.nombre }}{% endif %} · Gestión DCS{% endblock %}
 
 {% block content %}
 
@@ -48,13 +15,15 @@ Editar {{ aeronave.nombre }} · Gestión DCS
 
         <span>›</span>
 
+        {% if not es_nuevo %}
         <a href="{% url 'dcs:gestion_aeronave' aeronave.id %}">
             {{ aeronave.nombre }}
         </a>
 
         <span>›</span>
 
-        <strong>Editar</strong>
+        {% endif %}
+        <strong>{% if es_nuevo %}Nueva aeronave{% else %}Editar{% endif %}</strong>
 
     </div>
 
@@ -69,12 +38,11 @@ Editar {{ aeronave.nombre }} · Gestión DCS
                 </span>
 
                 <h1>
-                    Editar {{ aeronave.nombre }}
+                    {% if es_nuevo %}Nueva aeronave{% else %}Editar {{ aeronave.nombre }}{% endif %}
                 </h1>
 
                 <p>
-                    Modifica los datos generales y la imagen
-                    utilizada en el catálogo de aeronaves.
+                    {% if es_nuevo %}Añade una aeronave al catálogo DCS.{% else %}Modifica los datos generales y la imagen utilizada en el catálogo de aeronaves.{% endif %}
                 </p>
             </div>
 
@@ -158,7 +126,7 @@ Editar {{ aeronave.nombre }} · Gestión DCS
             <div class="dcs-admin-form-actions">
 
                 <a
-                    href="{% url 'dcs:gestion_aeronave' aeronave.id %}"
+                    href="{% if es_nuevo %}{% url 'dcs:gestion' %}{% else %}{% url 'dcs:gestion_aeronave' aeronave.id %}{% endif %}"
                     class="button button-secondary"
                 >
                     Cancelar
@@ -168,7 +136,7 @@ Editar {{ aeronave.nombre }} · Gestión DCS
                     type="submit"
                     class="button button-primary"
                 >
-                    Guardar cambios
+                    {% if es_nuevo %}Crear aeronave{% else %}Guardar cambios{% endif %}
                 </button>
 
             </div>
@@ -178,6 +146,7 @@ Editar {{ aeronave.nombre }} · Gestión DCS
     </section>
 
 
+    {% if not es_nuevo %}
     <section class="dcs-admin-section">
 
         <header class="dcs-admin-section-header">
@@ -244,12 +213,13 @@ Editar {{ aeronave.nombre }} · Gestión DCS
         </div>
 
     </section>
+    {% endif %}
 
 </div>
 
 <script>
 (function () {
-    const form = document.currentScript.closest('.dcs-admin')?.querySelector('form[enctype="multipart/form-data"]');
+    const form = document.querySelector('.dcs-admin')?.querySelector('form[enctype="multipart/form-data"]');
     if (!form) return;
     const maxBytes = 900 * 1024; // margen para el resto del POST frente al límite habitual de Nginx (1 MB)
     const inputs = form.querySelectorAll('input[type="file"]');

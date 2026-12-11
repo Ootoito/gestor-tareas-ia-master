@@ -78,6 +78,12 @@ urlpatterns = [
     ),
 
     path(
+        "gestion/aeronaves/nueva/",
+        views_gestion.gestion_aeronave_nueva,
+        name="gestion_aeronave_nueva",
+    ),
+
+    path(
         "gestion/aeronaves/<int:aeronave_id>/",
         views_gestion.gestion_aeronave,
         name="gestion_aeronave",
