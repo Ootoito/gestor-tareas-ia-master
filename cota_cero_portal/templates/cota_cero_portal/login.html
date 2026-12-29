@@ -1,0 +1,11 @@
+{% extends "cota_cero_portal/base.html" %}
+{% block content %}
+  <h2>Acceso al simulador</h2>
+  <p>Identifícate con tu cuenta de TaskPilot AI.</p>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button type="submit">Entrar</button>
+  </form>
+  <p class="muted">Alfa privada. Solo usuarios autorizados.</p>
+{% endblock %}

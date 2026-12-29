@@ -11,6 +11,8 @@ urlpatterns = [
     path("dcs/", include("dcs.urls")),
 
     path("portfolio/", include("portfolio.urls")),
+    
+    path("cota-cero/", include("cota_cero_portal.urls")),
 
     path("", include("gestor_tareas.urls")),
 ]

@@ -1,0 +1,16 @@
+{% load static %}
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>COTA CERO | TaskPilot AI</title>
+  <link rel="stylesheet" href="{% static 'cota_cero_portal/portal.css' %}">
+</head>
+<body>
+  <main class="panel">
+    <header><span>TaskPilot AI</span><h1>COTA CERO</h1></header>
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

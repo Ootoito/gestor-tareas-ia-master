@@ -1,0 +1,16 @@
+{% extends "cota_cero_portal/base.html" %}
+{% block content %}
+  <p>Usuario: <strong>{{ request.user.get_username }}</strong></p>
+  {% if plaza %}
+    <h2>Acceso autorizado</h2>
+    <p>Plaza de jugador: {{ plaza.numero }}</p>
+    <p class="notice">El portal de acceso está operativo. La conexión con el motor de simulación todavía no está habilitada.</p>
+  {% else %}
+    <h2>Acceso no autorizado</h2>
+    <p>Tu cuenta no tiene una plaza asignada para COTA CERO. Contacta con el administrador.</p>
+  {% endif %}
+  <form method="post" action="{% url 'cota_cero_portal:logout' %}">
+    {% csrf_token %}
+    <button type="submit" class="secondary">Cerrar sesión de TaskPilot AI</button>
+  </form>
+{% endblock %}

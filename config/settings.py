@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     'praktiko',
     'dcs',
     'portfolio',
+    'cota_cero_portal.apps.CotaCeroPortalConfig',
 ]
 
 MIDDLEWARE = [
