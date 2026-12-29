@@ -103,3 +103,18 @@ def csrf_jugador(request):
     # get_token genera un token enmascarado y garantiza su persistencia por
     # el middleware de Django, incluso con CSRF_USE_SESSIONS/HTTPONLY.
     return JsonResponse({"csrf_token": get_token(request)})
+
+
+@never_cache
+@vary_on_cookie
+@require_GET
+def identidad_jugador(request):
+    """Identidad de la sesión Django, nunca de las cabeceras del navegador."""
+    if not request.user.is_authenticated:
+        return JsonResponse({"detail": "Identificación necesaria"}, status=401)
+    if plaza_autorizada(request.user) is None or not motor_deseado(request.user.pk):
+        return JsonResponse({"detail": "Acceso no autorizado"}, status=403)
+    return JsonResponse({
+        "username": request.user.get_username(),
+        "csrf_token": get_token(request),
+    })
