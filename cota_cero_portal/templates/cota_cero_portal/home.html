@@ -4,7 +4,13 @@
   {% if plaza %}
     <h2>Acceso autorizado</h2>
     <p>Plaza de jugador: {{ plaza.numero }}</p>
+    {% if not motor_deseado %}
+    <p class="notice">El administrador ha solicitado detener tu motor de simulación.</p>
+    {% elif online_enabled %}
+    <p><a class="button" href="/cota-cero/juego/">Entrar a COTA CERO</a></p>
+    {% else %}
     <p class="notice">El portal de acceso está operativo. La conexión con el motor de simulación todavía no está habilitada.</p>
+    {% endif %}
   {% else %}
     <h2>Acceso no autorizado</h2>
     <p>Tu cuenta no tiene una plaza asignada para COTA CERO. Contacta con el administrador.</p>

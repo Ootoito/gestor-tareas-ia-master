@@ -18,6 +18,7 @@ from django.views.decorators.http import require_GET
 from django.views.decorators.vary import vary_on_cookie
 
 from .services import plaza_autorizada
+from .motor_control import motor_deseado
 
 
 _SECRET_PATTERN = re.compile(r"[0-9a-f]{64}", re.ASCII)
@@ -78,7 +79,7 @@ def verificar(request):
     if not request.user.is_authenticated:
         return HttpResponse(status=401)
     plaza = plaza_autorizada(request.user)
-    if plaza is None:
+    if plaza is None or not motor_deseado(request.user.pk):
         return HttpResponse(status=403)
     user_id = request.user.pk
     if type(user_id) is not int or user_id < 1:
@@ -97,7 +98,7 @@ def csrf_jugador(request):
     """Token CSRF de Django, accesible solo a jugadores autenticados."""
     if not request.user.is_authenticated:
         return JsonResponse({"detail": "Identificación necesaria"}, status=401)
-    if plaza_autorizada(request.user) is None:
+    if plaza_autorizada(request.user) is None or not motor_deseado(request.user.pk):
         return JsonResponse({"detail": "Acceso no autorizado"}, status=403)
     # get_token genera un token enmascarado y garantiza su persistencia por
     # el middleware de Django, incluso con CSRF_USE_SESSIONS/HTTPONLY.

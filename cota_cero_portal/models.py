@@ -27,3 +27,23 @@ class PlazaJugador(models.Model):
 
     def __str__(self):
         return f"Plaza {self.numero}"
+
+
+class ControlMotor(models.Model):
+    """Estado deseado por identidad, nunca por plaza reutilizable."""
+
+    usuario = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, primary_key=True,
+        related_name="control_motor_cota_cero",
+    )
+    ejecutar = models.BooleanField(default=True)
+    reinicio_token = models.UUIDField(null=True, blank=True, editable=False)
+    solicitado_en = models.DateTimeField(auto_now=True)
+    solicitado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="+", editable=False,
+    )
+
+    class Meta:
+        verbose_name = "control del motor"
+        verbose_name_plural = "controles de motores"

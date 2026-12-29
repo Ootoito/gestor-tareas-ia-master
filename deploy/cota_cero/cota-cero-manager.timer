@@ -1,0 +1,11 @@
+[Unit]
+Description=COTA CERO - Reconciliacion periodica
+
+[Timer]
+OnBootSec=30s
+OnUnitInactiveSec=15s
+AccuracySec=1s
+Unit=cota-cero-manager.service
+
+[Install]
+WantedBy=timers.target

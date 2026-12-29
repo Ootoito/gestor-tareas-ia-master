@@ -13,3 +13,6 @@ button.secondary{color:inherit;background:transparent;border-color:#607586}
 button:focus-visible,input:focus-visible{outline:2px solid #87ddd2;outline-offset:3px}
 .notice{padding:1rem;border-left:3px solid #87ddd2;background:#0b1520}
 .errorlist{color:#ffb5a8;padding-left:1.2rem}
+
+.button{display:inline-block;font:inherit;font-weight:650;padding:.75rem 1rem;border:1px solid #4bbcb4;border-radius:5px;background:#87ddd2;color:#09262a;text-decoration:none}
+.button:focus-visible{outline:2px solid #87ddd2;outline-offset:3px}

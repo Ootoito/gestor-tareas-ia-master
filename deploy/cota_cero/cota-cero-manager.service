@@ -1,0 +1,16 @@
+[Unit]
+Description=COTA CERO - Gestor automatico de instancias
+After=network.target mariadb.service nginx.service gestor_tareas.service
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+UMask=0077
+RuntimeDirectory=cota-cero-manager
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+StateDirectory=cota-cero-manager
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 /usr/local/lib/cota-cero/manager.py
+TimeoutStartSec=300

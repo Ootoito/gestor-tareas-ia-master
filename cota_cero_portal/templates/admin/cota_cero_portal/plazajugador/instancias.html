@@ -1,0 +1,40 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}
+<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Inicio</a> ›
+<a href="{% url 'admin:cota_cero_portal_plazajugador_changelist' %}">Plazas de jugadores</a> › Instancias</div>
+{% endblock %}
+{% block content %}
+<p><strong>{{ occupied }} de 5 plazas asignadas.</strong> El estado solicitado y el estado real del servidor se muestran por separado.</p>
+<div class="module" style="overflow-x:auto">
+<table style="width:100%">
+<thead><tr><th>Plaza</th><th>Jugador</th><th>Estado solicitado</th><th>Estado del servidor</th><th>RAM (MiB)</th><th>CPU (s)</th><th>Reinicios</th><th>Acciones</th></tr></thead>
+<tbody>
+{% for row in rows %}
+<tr>
+<th scope="row">{{ row.plaza.numero }}</th>
+<td>{% if row.plaza.usuario %}{{ row.plaza.usuario.get_username }}{% if not row.active %} (inactivo){% endif %}{% else %}Libre{% endif %}</td>
+<td>{% if row.active %}{% if row.desired %}En ejecución{% else %}Detenido{% endif %}{% else %}—{% endif %}</td>
+<td>{{ row.state }}{% if row.restart_result %}<br>{{ row.restart_result }}{% endif %}</td>
+<td>{{ row.memory_mib|default_if_none:"—" }}</td><td>{{ row.cpu_s|default_if_none:"—" }}</td><td>{{ row.restarts|default_if_none:"—" }}</td>
+<td>
+{% if row.active %}
+<form method="post" style="display:inline-flex;gap:.35rem;flex-wrap:wrap">
+{% csrf_token %}
+<input type="hidden" name="slot" value="{{ row.plaza.numero }}">
+<input type="hidden" name="user_id" value="{{ row.plaza.usuario_id }}">
+{% if row.desired %}
+<button type="submit" name="action" value="stop">Detener</button>
+<button type="submit" name="action" value="restart">Reiniciar</button>
+{% else %}
+<button type="submit" name="action" value="start">Activar</button>
+{% endif %}
+</form>
+{% endif %}
+<a href="{{ row.change_url }}">{% if row.plaza.usuario %}Editar / liberar plaza{% else %}Asignar jugador{% endif %}</a>
+</td>
+</tr>
+{% endfor %}
+</tbody></table>
+</div>
+<p>Detener o reiniciar puede perder los avances no guardados. Las solicitudes no borran archivos de partida. Si el gestor del servidor no está instalado, no se ejecutarán las operaciones.</p>
+{% endblock %}

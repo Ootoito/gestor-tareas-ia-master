@@ -1,0 +1,197 @@
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch, Mock
+
+# Pure logic tests also run on Windows. The OS adapter is Linux-only.
+import sys
+import types
+for name in ("fcntl", "grp", "pwd"):
+    if os.name == "nt" and name not in sys.modules:
+        sys.modules[name] = types.ModuleType(name)
+import manager as m
+
+
+def row(uid, slot=1, desired=True, token=None):
+    return {"user_id":uid,"slot":slot,"service":f"cota-cero@{uid}.service",
+            "os_user":f"ccu{uid}", "save_dir":f"/var/lib/cota_cero/users/{uid}/saves",
+            "socket":f"/run/cota-cero-{uid}/uvicorn.sock",
+            "desired_running":desired,"restart_token":token}
+
+
+def plan(*rows):
+    return {"schema_version":1,"max_players":5,"instances":list(rows)}
+
+
+class Fake:
+    def __init__(self, desired, active=(), routes=(), fail=(), latest=None):
+        self.desired=desired; self.a=set(active); self.r=set(routes)
+        self.fail=set(fail); self.latest=desired if latest is None else latest
+        self.events=[]
+    def routes(self): return set(self.r)
+    def active(self): return set(self.a)
+    def disarm(self): self.events.append(("disarm",))
+    def publish(self, ids):
+        self.r=set(ids); self.events.append(("publish",set(ids)))
+    def stop(self, uid):
+        self.events.append(("stop",uid))
+        if "stop"+uid in self.fail: raise RuntimeError()
+        self.a.discard(uid)
+    def prepare(self, uid):
+        self.events.append(("prepare",uid))
+        if uid in self.fail: raise RuntimeError()
+        return "a"*64
+    def ensure(self, uid, token, secret):
+        self.events.append(("ensure",uid,token)); self.a.add(uid)
+        return {}
+    def observe(self, uid, state): return {"state":state}
+    def restart_info(self, uid, token): return {}
+    def current_plan(self): return self.latest
+
+
+class PlanTests(unittest.TestCase):
+    def test_two_valid(self):
+        d=m.plan_instances(plan(row("4"),row("22",2)))
+        self.assertEqual(set(d),{"4","22"})
+    def test_rejects_bad_ids_slots_bools_paths(self):
+        for r in (row("../4"),row("04"),row("4",True),row("4",6),row("4",desired=1),
+                  {**row("4"),"service":"nginx.service"},
+                  {**row("4"),"save_dir":"/etc"},
+                  {**row("4"),"socket":"/run/gestor_tareas/gestor_tareas.sock"},
+                  {**row("4"),"restart_token":"not-a-uuid"}):
+            with self.subTest(r=r), self.assertRaises((RuntimeError, ValueError)):
+                m.plan_instances(plan(r))
+    def test_duplicate_slot_and_uid(self):
+        for rows in [(row("4"),row("22")),(row("4"),row("4",2))]:
+            with self.assertRaises(RuntimeError): m.plan_instances(plan(*rows))
+    def test_six_denied(self):
+        with self.assertRaises(RuntimeError): m.plan_instances(plan(*(row(str(i),i) for i in range(1,7))))
+    def test_stopped_with_token_denied(self):
+        with self.assertRaises(RuntimeError):
+            m.plan_instances(plan(row("4",desired=False,token="00000000-0000-0000-0000-000000000001")))
+
+
+class ReconcileTests(unittest.TestCase):
+    def test_first_existing_plus_new(self):
+        d=m.plan_instances(plan(row("4"),row("22",2)))
+        ops=Fake(d,active=["4"],routes=["4"])
+        result=m.reconcile(d,ops)
+        self.assertEqual(ops.a,{"4","22"}); self.assertEqual(ops.r,ops.a)
+        self.assertNotIn(("stop","4"),ops.events)
+        self.assertEqual(result["22"]["state"],"running")
+    def test_revocation_removes_route_before_stop_and_start(self):
+        d=m.plan_instances(plan(row("22",2)))
+        ops=Fake(d,active=["4"],routes=["4"])
+        m.reconcile(d,ops)
+        self.assertLess(ops.events.index(("publish",set())),ops.events.index(("stop","4")))
+        self.assertLess(ops.events.index(("stop","4")),ops.events.index(("prepare","22")))
+        self.assertEqual(ops.r,{"22"})
+    def test_stop_keeps_slot_but_no_route(self):
+        d=m.plan_instances(plan(row("4",desired=False)))
+        ops=Fake(d,active=["4"],routes=["4"])
+        self.assertEqual(m.reconcile(d,ops)["4"]["state"],"stopped")
+        self.assertFalse(ops.a); self.assertFalse(ops.r)
+    def test_failure_isolated(self):
+        d=m.plan_instances(plan(row("4"),row("22",2)))
+        ops=Fake(d,active=["4"],routes=["4"],fail=["22"])
+        result=m.reconcile(d,ops)
+        self.assertEqual(result["22"]["state"],"failed")
+        self.assertEqual(ops.r,{"4"})
+    def test_stale_stop_failure_blocks_new_start(self):
+        d=m.plan_instances(plan(row("22",2)))
+        ops=Fake(d,active=["4"],routes=["4"],fail=["stop4"])
+        with self.assertRaises(RuntimeError): m.reconcile(d,ops)
+        self.assertNotIn(("prepare","22"),ops.events)
+        self.assertFalse(ops.r)
+    def test_plan_changes_in_flight_no_new_route(self):
+        d=m.plan_instances(plan(row("4"),row("22",2)))
+        latest=m.plan_instances(plan(row("4")))
+        ops=Fake(d,active=["4"],routes=["4"],latest=latest)
+        with self.assertRaises(RuntimeError): m.reconcile(d,ops)
+        self.assertEqual(ops.r,{"4"}); self.assertEqual(ops.a,{"4"})
+    def test_all_five(self):
+        d=m.plan_instances(plan(*(row(str(i),i) for i in range(1,6))))
+        ops=Fake(d)
+        m.reconcile(d,ops)
+        self.assertEqual(len(ops.a),5); self.assertEqual(ops.a,ops.r)
+
+
+class RestartTests(unittest.TestCase):
+    @unittest.skipIf(os.name!="posix","Permisos POSIX")
+    def test_restart_once_and_reserved_does_not_repeat(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.object(m,"STATE",Path(tmp)),patch.object(m,"root_file",side_effect=lambda path:path.lstat()),patch.object(m,"run") as run,patch.object(m,"probe",side_effect=lambda uid,secret=None,identity=None:"403" if identity in (None,"0") else "200"):
+                ops=m.SystemOps()
+                ops.active=Mock(return_value={"4"})
+                t="00000000-0000-0000-0000-000000000001"
+                a=ops.ensure("4",t,"a"*64)
+                self.assertEqual(a["restart_result"],"done")
+                ops2=m.SystemOps(); ops2.active=Mock(return_value={"4"})
+                ops2.ensure("4",t,"a"*64)
+                self.assertEqual(run.call_count,1)
+                t2="00000000-0000-0000-0000-000000000002"
+                ops2._save_restart("4",t2,"reserved")
+                ops3=m.SystemOps(); ops3.active=Mock(return_value={"4"})
+                self.assertEqual(ops3.ensure("4",t2,"a"*64)["restart_result"],"indeterminate")
+                self.assertEqual(run.call_count,1)
+
+    @unittest.skipIf(os.name!="posix","Permisos POSIX")
+    def test_failed_restart_recorded_and_not_repeated(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.object(m,"STATE",Path(tmp)),patch.object(m,"run",side_effect=RuntimeError()),patch.object(m,"probe",side_effect=lambda uid,secret=None,identity=None:"403" if identity in (None,"0") else "200"):
+                ops=m.SystemOps(); ops.active=Mock(return_value={"4"})
+                token="00000000-0000-0000-0000-000000000003"
+                with self.assertRaises(RuntimeError): ops.ensure("4",token,"a"*64)
+                self.assertEqual(ops.restart_info("4",token)["restart_result"],"failed")
+                self.assertEqual(ops.ensure("4",token,"a"*64)["restart_result"],"failed")
+
+
+@unittest.skipIf(os.name!="posix","Permisos POSIX")
+class RoutingTests(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        root=Path(self.temp.name)
+        self.b=root/"b.map"; self.k=root/"k.map"
+        self.orig_b=b"4 http://unix:/run/cota-cero-4/uvicorn.sock;\n"
+        self.orig_k=('4 "'+'a'*64+'";\n').encode()
+        m.atomic_write(self.b,self.orig_b); m.atomic_write(self.k,self.orig_k)
+        self.patches=[patch.object(m,"STATE",root),patch.object(m,"BACKENDS",self.b),
+                      patch.object(m,"KEYS",self.k),patch.object(m,"root_file",side_effect=lambda path:path.lstat()),
+                      patch.object(m,"credential",side_effect=lambda uid:"a"*64 if uid=="4" else "b"*64)]
+        for p in self.patches:
+            p.start(); self.addCleanup(p.stop)
+
+    def test_publish_and_noop(self):
+        with patch.object(m,"run") as run:
+            ops=m.SystemOps()
+            ops.publish({"4","22"})
+            self.assertEqual(ops.routes(),{"4","22"})
+            self.assertFalse(ops.pending_path.exists())
+            ops.publish({"4","22"})
+            self.assertEqual(run.call_count,2)
+
+    def test_failed_validation_rolls_back(self):
+        with patch.object(m,"run",side_effect=[RuntimeError(),None,None]):
+            ops=m.SystemOps()
+            with self.assertRaises(RuntimeError): ops.publish({"4","22"})
+            self.assertEqual(self.b.read_bytes(), self.orig_b)
+            self.assertEqual(self.k.read_bytes(), self.orig_k)
+            self.assertFalse(ops.pending_path.exists())
+
+    def test_crash_recovery_restores_both_maps(self):
+        import base64, json
+        with patch.object(m,"run"):
+            ops=m.SystemOps()
+            m.atomic_write(ops.pending_path,json.dumps({
+                "backends":base64.b64encode(self.orig_b).decode(),
+                "keys":base64.b64encode(self.orig_k).decode()}).encode())
+            m.atomic_write(self.b,b"")
+            ops.recover_routes()
+            self.assertEqual(ops.routes(),{"4"})
+            self.assertFalse(ops.pending_path.exists())
+
+
+if __name__=="__main__":
+    unittest.main()
