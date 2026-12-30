@@ -4,11 +4,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>COTA CERO | TaskPilot AI</title>
-  <link rel="stylesheet" href="{% static 'cota_cero_portal/portal.css' %}">
+  <title>{% block title %}COTA CERO | TaskPilot AI{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'cota_cero_portal/portal.css' %}?v=F01.25.01">
 </head>
 <body>
-  <main class="panel">
+  <main class="panel {% block panel_class %}{% endblock %}">
     <header><span>TaskPilot AI</span><h1>COTA CERO</h1></header>
     {% block content %}{% endblock %}
   </main>

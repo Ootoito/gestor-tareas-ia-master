@@ -1,0 +1,44 @@
+{% extends "cota_cero_portal/base.html" %}
+{% block title %}Centro de Mando | COTA CERO{% endblock %}
+{% block panel_class %}mando-panel{% endblock %}
+{% block content %}
+  <div class="mando-top">
+    <div>
+      <h2>Centro de Mando</h2>
+      <p>Dirección de operaciones de COTA CERO</p>
+    </div>
+    <a class="button" href="{% url 'cota_cero_portal:home' %}">Volver al portal</a>
+  </div>
+  <div class="mando-grid">
+    <section class="mando-card" aria-labelledby="mando-identidad">
+      <h3 id="mando-identidad">Identidad de mando</h3>
+      <p><strong>{{ request.user.get_username }}</strong></p>
+      <p>{% if administrador_tecnico %}Administrador técnico{% else %}Almirante{% endif %}</p>
+      <p class="mando-state">Acceso autorizado</p>
+    </section>
+    <section class="mando-card" aria-labelledby="mando-jugador">
+      <h3 id="mando-jugador">Autorización como jugador</h3>
+      {% if plaza %}
+        <p>Plaza {{ plaza.numero }} asignada</p>
+        <p class="muted">La partida conserva su autorización y funcionamiento independientes.</p>
+      {% else %}
+        <p>Sin plaza de jugador</p>
+        <p class="muted">El rol de mando no requiere ocupar una plaza del simulador.</p>
+      {% endif %}
+    </section>
+    <section class="mando-card" aria-labelledby="mando-servicio">
+      <h3 id="mando-servicio">Operaciones</h3>
+      <p class="mando-state">Centro de Mando operativo</p>
+      <p class="muted">El registro de submarinos, las comunicaciones y las misiones compartidas se habilitarán en las siguientes fases. No se envían órdenes desde esta pantalla.</p>
+    </section>
+  </div>
+  <div class="mando-actions">
+    {% if administrador_tecnico %}
+      <a class="button" href="{% url 'admin:cota_cero_portal_rolalmirante_changelist' %}">Gestionar roles de Almirante</a>
+    {% endif %}
+    <form method="post" action="{% url 'cota_cero_portal:logout' %}">
+      {% csrf_token %}
+      <button type="submit" class="secondary">Cerrar sesión de TaskPilot AI</button>
+    </form>
+  </div>
+{% endblock %}

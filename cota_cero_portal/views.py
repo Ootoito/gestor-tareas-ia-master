@@ -6,8 +6,9 @@ from django.shortcuts import render
 from django.urls import reverse_lazy
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe
+from django.views.decorators.vary import vary_on_cookie
 
-from .services import plaza_autorizada
+from .services import plaza_autorizada, mando_autorizado, es_administrador_tecnico
 from .motor_control import motor_deseado
 
 
@@ -28,12 +29,29 @@ class SalirCotaCero(LogoutView):
 
 
 @never_cache
+@vary_on_cookie
 @require_safe
 @login_required(login_url="cota_cero_portal:login")
 def home(request):
     plaza = plaza_autorizada(request.user)
-    if plaza is None:
-        return render(request, "cota_cero_portal/home.html", {"plaza": None}, status=403)
-    return render(request, "cota_cero_portal/home.html", {"plaza": plaza,
-        "motor_deseado": motor_deseado(request.user.pk),
-        "online_enabled": os.environ.get("COTA_CERO_ONLINE_ENABLED") == "1"})
+    mando = mando_autorizado(request.user)
+    return render(request, "cota_cero_portal/home.html", {
+        "plaza": plaza,
+        "mando": mando,
+        "administrador_tecnico": es_administrador_tecnico(request.user),
+        "motor_deseado": motor_deseado(request.user.pk) if plaza else False,
+        "online_enabled": os.environ.get("COTA_CERO_ONLINE_ENABLED") == "1",
+    }, status=200 if plaza or mando else 403)
+
+
+@never_cache
+@vary_on_cookie
+@require_safe
+@login_required(login_url="cota_cero_portal:login")
+def centro_mando(request):
+    if not mando_autorizado(request.user):
+        return render(request, "cota_cero_portal/mando_denegado.html", status=403)
+    return render(request, "cota_cero_portal/centro_mando.html", {
+        "administrador_tecnico": es_administrador_tecnico(request.user),
+        "plaza": plaza_autorizada(request.user),
+    })

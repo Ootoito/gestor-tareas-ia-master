@@ -1,0 +1,7 @@
+{% extends "cota_cero_portal/base.html" %}
+{% block title %}Acceso al Centro de Mando | COTA CERO{% endblock %}
+{% block content %}
+  <h2>Acceso no autorizado</h2>
+  <p>No tienes autorización para acceder al Centro de Mando.</p>
+  <p><a class="button" href="{% url 'cota_cero_portal:home' %}">Volver al portal</a></p>
+{% endblock %}

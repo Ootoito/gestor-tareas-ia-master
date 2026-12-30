@@ -11,12 +11,23 @@
     {% else %}
     <p class="notice">El portal de acceso está operativo. La conexión con el motor de simulación todavía no está habilitada.</p>
     {% endif %}
+  {% elif mando %}
+    <h2>Acceso al mando autorizado</h2>
+    <p>Tu cuenta no tiene una plaza de jugador asignada.</p>
   {% else %}
     <h2>Acceso no autorizado</h2>
     <p>Tu cuenta no tiene una plaza asignada para COTA CERO. Contacta con el administrador.</p>
   {% endif %}
-  {% if request.user.is_active and request.user.is_staff and request.user.is_superuser %}
+  {% if mando %}
+    <section class="portal-section" aria-labelledby="mando-title">
+      <h2 id="mando-title">Centro de Mando</h2>
+      <p>Acceso autorizado a la dirección de operaciones.</p>
+      <p><a class="button" href="{% url 'cota_cero_portal:centro_mando' %}">Entrar al Centro de Mando</a></p>
+    </section>
+  {% endif %}
+  {% if administrador_tecnico %}
     <p><a class="button" href="{% url 'admin:cota_cero_portal_panel_instancias' %}">Gestionar jugadores e instancias</a></p>
+    <p><a class="button" href="{% url 'admin:cota_cero_portal_rolalmirante_changelist' %}">Gestionar roles de Almirante</a></p>
   {% endif %}
   <form method="post" action="{% url 'cota_cero_portal:logout' %}">
     {% csrf_token %}

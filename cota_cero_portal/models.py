@@ -47,3 +47,26 @@ class ControlMotor(models.Model):
     class Meta:
         verbose_name = "control del motor"
         verbose_name_plural = "controles de motores"
+
+
+class RolAlmirante(models.Model):
+    """Autorización de mando independiente de la plaza de jugador."""
+
+    usuario = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+        related_name="rol_almirante_cota_cero",
+    )
+    activo = models.BooleanField(default=True)
+    actualizado_en = models.DateTimeField(auto_now=True)
+    actualizado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+        blank=True, null=True, editable=False, related_name="+",
+    )
+
+    class Meta:
+        ordering = ["usuario_id"]
+        verbose_name = "rol de Almirante"
+        verbose_name_plural = "roles de Almirante"
+
+    def __str__(self):
+        return f"Almirante: {self.usuario}"

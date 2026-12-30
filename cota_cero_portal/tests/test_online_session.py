@@ -70,7 +70,7 @@ class OnlineSessionTests(TestCase):
 
     def test_panel_link_only_active_superuser_not_slot_dependent(self):
         panel = reverse("admin:cota_cero_portal_panel_instancias")
-        for user, status in ((self.first, 200), (self.other, 403), (self.admin, 403)):
+        for user, status in ((self.first, 200), (self.other, 403), (self.admin, 200)):
             self.client.force_login(user)
             response = self.client.get(reverse("cota_cero_portal:home"))
             self.assertEqual(response.status_code, status)

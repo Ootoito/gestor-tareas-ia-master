@@ -16,3 +16,18 @@ button:focus-visible,input:focus-visible{outline:2px solid #87ddd2;outline-offse
 
 .button{display:inline-block;font:inherit;font-weight:650;padding:.75rem 1rem;border:1px solid #4bbcb4;border-radius:5px;background:#87ddd2;color:#09262a;text-decoration:none}
 .button:focus-visible{outline:2px solid #87ddd2;outline-offset:3px}
+
+.portal-section{border-top:1px solid #354657;padding-top:.7rem;margin:1.5rem 0}
+.panel.mando-panel{width:min(100%,72rem);padding:clamp(1rem,3vw,2rem)}
+.mando-panel header{display:flex;flex-direction:column;align-items:flex-start}
+.mando-top{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin-bottom:1.25rem}
+.mando-top h2{font-size:clamp(1.25rem,3vw,1.8rem);margin:0 0 .4rem;letter-spacing:.04em}
+.mando-top p{margin:0;color:#a7bac9}
+.mando-top a,.mando-actions a{overflow-wrap:anywhere}
+.mando-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:1rem;margin:1.25rem 0}
+.mando-card{min-width:0;background:#0b1520;border:1px solid #354657;border-radius:6px;padding:1.2rem}
+.mando-card h3{margin:0 0 .8rem;font-size:1rem;letter-spacing:.06em;text-transform:uppercase;color:#b5c8d6}
+.mando-card p{margin:.5rem 0;overflow-wrap:anywhere}
+.mando-state{color:#87ddd2;font-weight:650}
+.mando-actions{display:flex;align-items:center;flex-wrap:wrap;gap:.75rem;margin-top:1.5rem}
+.mando-actions form{margin:0}

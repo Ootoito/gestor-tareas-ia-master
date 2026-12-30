@@ -51,7 +51,10 @@ class PortalTests(TestCase):
 
     def test_superusuario_no_es_jugador_por_defecto(self):
         self.client.force_login(self.admin)
-        self.assertEqual(self.client.get(reverse("cota_cero_portal:home")).status_code, 403)
+        respuesta = self.client.get(reverse("cota_cero_portal:home"))
+        self.assertContains(respuesta, "Acceso al mando autorizado")
+        self.assertNotContains(respuesta, "/cota-cero/juego/")
+        self.assertEqual(self.client.get(reverse("cota_cero_portal:identidad_jugador")).status_code, 403)
 
     def test_revocacion_inmediata(self):
         self.client.force_login(self.jugador)
