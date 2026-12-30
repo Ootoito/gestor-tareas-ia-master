@@ -3,6 +3,7 @@ import os
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import LoginView, LogoutView
 from django.shortcuts import render
+from django.http import Http404
 from django.urls import reverse_lazy
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe
@@ -10,6 +11,7 @@ from django.views.decorators.vary import vary_on_cookie
 
 from .services import plaza_autorizada, mando_autorizado, es_administrador_tecnico
 from .motor_control import motor_deseado
+from .fleet import fleet_rows
 
 
 class AccesoCotaCero(LoginView):
@@ -51,7 +53,25 @@ def home(request):
 def centro_mando(request):
     if not mando_autorizado(request.user):
         return render(request, "cota_cero_portal/mando_denegado.html", status=403)
+    rows = fleet_rows()
     return render(request, "cota_cero_portal/centro_mando.html", {
+        "flota": rows,
+        "motores_activos": sum(row["state"] == "running" for row in rows),
         "administrador_tecnico": es_administrador_tecnico(request.user),
         "plaza": plaza_autorizada(request.user),
     })
+
+
+@never_cache
+@vary_on_cookie
+@require_safe
+@login_required(login_url="cota_cero_portal:login")
+def ficha_submarino(request, usuario_id):
+    if not mando_autorizado(request.user):
+        return render(request, "cota_cero_portal/mando_denegado.html", status=403)
+    if not 1 <= usuario_id <= 2**63 - 1:
+        raise Http404
+    row = next((row for row in fleet_rows() if row["user_id"] == usuario_id), None)
+    if row is None:
+        raise Http404
+    return render(request, "cota_cero_portal/ficha_submarino.html", {"submarino": row})

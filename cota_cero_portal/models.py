@@ -1,5 +1,7 @@
 from django.conf import settings
 from django.db import models
+from django.core.exceptions import ValidationError
+from django.core.validators import RegexValidator
 
 
 class PlazaJugador(models.Model):
@@ -70,3 +72,41 @@ class RolAlmirante(models.Model):
 
     def __str__(self):
         return f"Almirante: {self.usuario}"
+
+
+class RegistroSubmarino(models.Model):
+    """Identificación declarada de flota, vinculada a la cuenta, no a la plaza."""
+
+    usuario = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+        related_name="registro_submarino_cota_cero",
+    )
+    numeral = models.CharField(max_length=16, unique=True, validators=[
+        RegexValidator(r"\A[A-Z0-9][A-Z0-9-]{0,15}\Z",
+                       "Usa letras mayúsculas, números y guiones."),
+    ])
+    modelo = models.CharField(max_length=24, validators=[
+        RegexValidator(r"\A[A-Z0-9][A-Z0-9 -]{0,23}\Z",
+                       "Usa letras mayúsculas, números, espacios y guiones."),
+    ])
+    actualizado_en = models.DateTimeField(auto_now=True)
+    actualizado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="+", editable=False,
+    )
+
+    class Meta:
+        ordering = ["numeral"]
+        verbose_name = "submarino de flota"
+        verbose_name_plural = "submarinos de flota"
+
+    def clean(self):
+        super().clean()
+        if self._state.adding and self.usuario_id and not PlazaJugador.objects.filter(
+            usuario_id=self.usuario_id, usuario__is_active=True,
+            numero__range=(1, 5),
+        ).exists():
+            raise ValidationError({"usuario": "El comandante no tiene una plaza autorizada activa."})
+
+    def __str__(self):
+        return self.numeral

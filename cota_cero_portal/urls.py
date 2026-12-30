@@ -8,6 +8,7 @@ urlpatterns = [
     path("identidad/", gateway.identidad_jugador, name="identidad_jugador"),
     path("csrf/", gateway.csrf_jugador, name="csrf_jugador"),
     path("mando/", views.centro_mando, name="centro_mando"),
+    path("mando/submarinos/<int:usuario_id>/", views.ficha_submarino, name="ficha_submarino"),
     path("", views.home, name="home"),
     path("login/", views.AccesoCotaCero.as_view(), name="login"),
     path("logout/", views.SalirCotaCero.as_view(), name="logout"),

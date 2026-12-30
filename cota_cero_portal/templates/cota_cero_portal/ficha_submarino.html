@@ -1,0 +1,36 @@
+{% extends "cota_cero_portal/base.html" %}
+{% block title %}Ficha de submarino | COTA CERO{% endblock %}
+{% block panel_class %}mando-panel{% endblock %}
+{% block content %}
+  <div class="mando-top">
+    <div>
+      <h2>{{ submarino.numeral|default:"Submarino sin registrar" }}</h2>
+      <p>Ficha de flota · {{ submarino.comandante }}</p>
+    </div>
+    <a class="button" href="{% url 'cota_cero_portal:centro_mando' %}">Volver al Centro de Mando</a>
+  </div>
+  <div class="mando-grid">
+    <section class="mando-card">
+      <h3>Identificación</h3>
+      <dl class="fleet-details">
+        <dt>Numeral declarado</dt><dd>{{ submarino.numeral|default:"Sin registrar" }}</dd>
+        <dt>Modelo declarado</dt><dd>{{ submarino.modelo|default:"Sin registrar" }}</dd>
+      </dl>
+    </section>
+    <section class="mando-card">
+      <h3>Comandante</h3>
+      <dl class="fleet-details">
+        <dt>Jugador</dt><dd>{{ submarino.comandante }}</dd>
+        <dt>Plaza autorizada</dt><dd>{{ submarino.plaza }}</dd>
+      </dl>
+    </section>
+    <section class="mando-card">
+      <h3>Disponibilidad</h3>
+      <dl class="fleet-details">
+        <dt>Estado observado del motor</dt><dd><span class="fleet-status fleet-{{ submarino.state }}">{{ submarino.state_label }}</span></dd>
+        <dt>Estado solicitado</dt><dd>{% if submarino.desired %}Habilitado{% else %}Detenido{% endif %}</dd>
+      </dl>
+    </section>
+  </div>
+  <p class="muted">El numeral y modelo son datos declarados por administración. No se consulta la partida ni la conexión del jugador.</p>
+{% endblock %}

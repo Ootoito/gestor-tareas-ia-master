@@ -7,7 +7,7 @@ from django.template.response import TemplateResponse
 from django.urls import path, reverse
 
 from .instance_plan import InstancePlanError
-from .models import ControlMotor, PlazaJugador, RolAlmirante
+from .models import ControlMotor, PlazaJugador, RolAlmirante, RegistroSubmarino
 from .services import es_administrador_tecnico
 from .motor_control import SolicitudObsoleta, solicitar_motor
 from .motor_status import read_status
@@ -132,6 +132,46 @@ class RolAlmiranteAdmin(admin.ModelAdmin):
         if db_field.name == "usuario":
             from django.contrib.auth import get_user_model
             kwargs["queryset"] = get_user_model()._default_manager.filter(is_active=True)
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
+    def save_model(self, request, obj, form, change):
+        obj.actualizado_por = request.user
+        super().save_model(request, obj, form, change)
+
+
+@admin.register(RegistroSubmarino)
+class RegistroSubmarinoAdmin(admin.ModelAdmin):
+    """El mando consulta; solo administración técnica mantiene el registro."""
+
+    list_display = ("numeral", "modelo", "usuario", "actualizado_en")
+    list_select_related = ("usuario", "actualizado_por")
+    fields = ("usuario", "numeral", "modelo", "actualizado_en", "actualizado_por")
+    readonly_fields = ("actualizado_en", "actualizado_por")
+    actions = None
+
+    def has_module_permission(self, request):
+        return es_administrador_tecnico(request.user)
+
+    def has_view_permission(self, request, obj=None):
+        return self.has_module_permission(request)
+
+    def has_add_permission(self, request):
+        return self.has_module_permission(request)
+
+    def has_change_permission(self, request, obj=None):
+        return self.has_module_permission(request)
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def get_readonly_fields(self, request, obj=None):
+        return (*self.readonly_fields, "usuario") if obj else self.readonly_fields
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if db_field.name == "usuario":
+            from django.contrib.auth import get_user_model
+            kwargs["queryset"] = get_user_model()._default_manager.filter(
+                is_active=True, plaza_cota_cero__numero__range=(1, 5))
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
     def save_model(self, request, obj, form, change):

@@ -29,12 +29,44 @@
     <section class="mando-card" aria-labelledby="mando-servicio">
       <h3 id="mando-servicio">Operaciones</h3>
       <p class="mando-state">Centro de Mando operativo</p>
-      <p class="muted">El registro de submarinos, las comunicaciones y las misiones compartidas se habilitarán en las siguientes fases. No se envían órdenes desde esta pantalla.</p>
+      <p class="muted">Consulta la flota disponible. Las comunicaciones y misiones compartidas se incorporarán más adelante.</p>
     </section>
   </div>
+  <section class="fleet-section" aria-labelledby="fleet-heading">
+    <div class="fleet-top">
+      <div>
+        <h3 id="fleet-heading">Flota autorizada</h3>
+        <p class="muted">Comandantes autorizados: {{ flota|length }} · Motores en ejecución: {{ motores_activos }}</p>
+      </div>
+      <a class="button secondary-link" href="{% url 'cota_cero_portal:centro_mando' %}">Actualizar</a>
+    </div>
+    {% if flota %}
+      <div class="fleet-table-wrap">
+        <table class="fleet-table">
+          <thead><tr><th scope="col">Numeral</th><th scope="col">Modelo</th><th scope="col">Comandante</th><th scope="col">Plaza</th><th scope="col">Motor</th><th scope="col">Ficha</th></tr></thead>
+          <tbody>
+            {% for row in flota %}
+              <tr>
+                <td class="fleet-numeral">{{ row.numeral|default:"Sin registrar" }}</td>
+                <td>{{ row.modelo|default:"—" }}</td>
+                <td>{{ row.comandante }}</td>
+                <td>{{ row.plaza }}</td>
+                <td><span class="fleet-status fleet-{{ row.state }}">{{ row.state_label }}</span></td>
+                <td><a class="fleet-link" href="{% url 'cota_cero_portal:ficha_submarino' row.user_id %}" aria-label="Ficha de {{ row.comandante }}">Consultar</a></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="notice">No hay comandantes autorizados actualmente.</p>
+    {% endif %}
+    <p class="muted">Identificación declarada en el registro de flota, no telemetría de las partidas. Motor en ejecución no implica que el jugador esté conectado.</p>
+  </section>
   <div class="mando-actions">
     {% if administrador_tecnico %}
       <a class="button" href="{% url 'admin:cota_cero_portal_rolalmirante_changelist' %}">Gestionar roles de Almirante</a>
+      <a class="button" href="{% url 'admin:cota_cero_portal_registrosubmarino_changelist' %}">Gestionar registro de flota</a>
     {% endif %}
     <form method="post" action="{% url 'cota_cero_portal:logout' %}">
       {% csrf_token %}
