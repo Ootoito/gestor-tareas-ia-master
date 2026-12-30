@@ -1,4 +1,5 @@
 from django.conf import settings
+import uuid
 from django.db import models
 from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
@@ -110,3 +111,41 @@ class RegistroSubmarino(models.Model):
 
     def __str__(self):
         return self.numeral
+
+
+class ComunicadoMando(models.Model):
+    """Texto ficticio emitido explícitamente por un mando autorizado."""
+    identificador = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    autor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+                             null=True, related_name="comunicados_cota_cero")
+    firma = models.CharField(max_length=150)
+    para_todos = models.BooleanField(default=False)
+    prioridad = models.CharField(max_length=8, choices=[
+        ("NORMAL", "Normal"), ("PRIORITY", "Prioritario"), ("URGENT", "Urgente")])
+    asunto = models.CharField(max_length=120)
+    texto = models.TextField(max_length=4000)
+    creado_en = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-creado_en", "-identificador"]
+
+
+class DestinatarioComunicado(models.Model):
+    comunicado = models.ForeignKey(ComunicadoMando, on_delete=models.CASCADE,
+                                  related_name="destinatarios")
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+                               related_name="comunicados_recibidos_cota_cero")
+    recibido_en = models.DateTimeField(null=True, blank=True)
+    leido_en = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["comunicado", "usuario"],
+                                    name="cc_un_destino_por_comunicado"),
+        ]
+        indexes = [models.Index(fields=["usuario", "leido_en", "recibido_en"],
+                               name="cc_mando_destino_estado")]
+
+    @property
+    def estado(self):
+        return "Leído" if self.leido_en else "Recibido" if self.recibido_en else "Pendiente"

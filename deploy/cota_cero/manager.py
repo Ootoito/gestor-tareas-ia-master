@@ -4,12 +4,16 @@ import argparse
 import base64
 import fcntl
 import grp
+import hashlib
+import hmac
+import http.client
 import json
 import os
 from pathlib import Path
 import pwd
 import re
 import secrets
+import socket
 import stat
 import subprocess
 import tempfile
@@ -461,6 +465,95 @@ class SystemOps:
         return result
 
 
+
+# Game-only bulletin bridge. Fixed socket paths and a distinct server proof.
+MAX_BULLETINS = 100
+BULLETIN_BATCH = 20
+BULLETIN_COMMAND = INV[:-1] + ["cota_cero_comunicados"]
+
+
+class UnixHTTPConnection(http.client.HTTPConnection):
+    def __init__(self, path):
+        super().__init__("localhost", timeout=3)
+        self.path = path
+
+    def connect(self):
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock.settimeout(self.timeout)
+        self.sock.connect(self.path)
+
+
+def bulletin_exchange(uid, batch):
+    require(valid_id(uid), "Identidad de comunicado invalida.")
+    secret = credential(uid)
+    proof = hmac.new(secret.encode("ascii"), b"COTA-CERO:MANDO:V1",
+                     hashlib.sha256).hexdigest()
+    conn = UnixHTTPConnection(f"/run/cota-cero-{uid}/uvicorn.sock")
+    try:
+        conn.request("POST", "/api/_mando/intercambio",
+                     body=json.dumps({"messages": batch}, ensure_ascii=False).encode("utf-8"),
+                     headers={"Content-Type": "application/json",
+                              "X-Cota-User-Id": uid,
+                              "X-Cota-Instance-Secret": secret,
+                              "X-Cota-Mando-Proof": proof})
+        response = conn.getresponse()
+        require(response.status == 200, "Intercambio no disponible.")
+        raw = response.read(32769)
+        require(len(raw) <= 32768, "Respuesta de comunicado excesiva.")
+        payload = json.loads(raw)
+        require(type(payload) is dict and set(payload) == {"receipts"},
+                "Respuesta de comunicado invalida.")
+        receipts = payload["receipts"]
+        require(type(receipts) is list and len(receipts) == len(batch),
+                "Acuses de comunicado invalidos.")
+        for row, original in zip(receipts, batch):
+            require(type(row) is dict and set(row) == {"id", "state"}
+                    and row["id"] == original["id"]
+                    and row["state"] in ("PENDING", "RECEIVED", "READ"),
+                    "Acuse de comunicado invalido.")
+        return receipts
+    finally:
+        conn.close()
+
+
+def deliver_bulletins(observed):
+    """No effect on reconciled services if the optional bridge fails."""
+    result = run(*BULLETIN_COMMAND, capture=True)
+    require(len(result.stdout) <= 30_000_000, "Cola de comunicados excesiva.")
+    batches = json.loads(result.stdout)
+    require(type(batches) is dict and len(batches) <= 5, "Cola invalida.")
+    for uid, rows in batches.items():
+        require(valid_id(uid) and type(rows) is list and len(rows) <= MAX_BULLETINS,
+                "Cola de destinatario invalida.")
+        seen = set()
+        for row in rows:
+            require(type(row) is dict and set(row) == {"id", "priority", "subject", "body"}
+                    and type(row["id"]) is str and str(uuid.UUID(row["id"])) == row["id"]
+                    and row["id"] not in seen and row["priority"] in ("NORMAL", "PRIORITY", "URGENT")
+                    and type(row["subject"]) is str and 0 < len(row["subject"]) <= 120
+                    and type(row["body"]) is str and 0 < len(row["body"]) <= 4000,
+                    "Comunicado invalido.")
+            seen.add(row["id"])
+    for uid, rows in batches.items():
+        if observed.get(uid, {}).get("state") != "running" or not rows:
+            continue
+        receipts = []
+        try:
+            for start in range(0, len(rows), BULLETIN_BATCH):
+                receipts.extend(bulletin_exchange(uid, rows[start:start+BULLETIN_BATCH]))
+        except Exception as exc:
+            print(f"Jugador {uid}: intercambio de comunicados pendiente ({error_code(exc)})", flush=True)
+        # Preserve positive acknowledgements from completed batches even if
+        # a later request failed. Pending rows have no mutation in the portal.
+        acknowledgements = [r for r in receipts if r["state"] != "PENDING"]
+        if acknowledgements:
+            try:
+                run(*BULLETIN_COMMAND, "--acuse", capture=True,
+                    data=json.dumps({"user_id": int(uid), "receipts": acknowledgements}))
+            except Exception as exc:
+                print(f"Jugador {uid}: acuses pendientes ({error_code(exc)})", flush=True)
+
+
 def private_dir(path, mode):
     st = safe_dir(path)
     require(st.st_uid == st.st_gid == 0 and stat.S_IMODE(st.st_mode) == mode,
@@ -500,6 +593,10 @@ def main():
         report = {"schema_version": 1, "generated_at": datetime.now(timezone.utc).isoformat(),
                   "instances": observed}
         atomic_write(RUNTIME / "status.json", json.dumps(report).encode(), 0o644)
+        try:
+            deliver_bulletins(observed)
+        except Exception as exc:
+            print(f"Comunicados pendientes ({error_code(exc)})", flush=True)
         print(f"Reconciliacion completada: {len(desired)}/5 plazas autorizadas.", flush=True)
 
 

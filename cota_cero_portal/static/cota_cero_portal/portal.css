@@ -54,3 +54,16 @@ button:focus-visible,input:focus-visible{outline:2px solid #87ddd2;outline-offse
 .fleet-details{margin:0}
 .fleet-details dt{color:#a7bac9;font-size:.85rem;margin-top:.7rem}
 .fleet-details dd{margin:.3rem 0 .7rem;overflow-wrap:anywhere}
+
+.bulletin-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,24rem),1fr));gap:1rem}
+.bulletin-form{display:grid;gap:1rem}
+.bulletin-form textarea,.bulletin-form select{box-sizing:border-box;width:100%;padding:.75rem;border-radius:5px;border:1px solid #607586;background:#0b1520;color:inherit;font:inherit}
+.bulletin-form fieldset{border:1px solid #354657;border-radius:5px;padding:.65rem}
+.bulletin-form input[type=checkbox]{width:auto;margin-right:.5rem}
+.bulletin-form fieldset label{display:inline;font-weight:400}
+.bulletin-recipient{display:flex;align-items:center;margin-bottom:.6rem}
+.bulletin-history{display:grid;gap:.45rem;margin-bottom:1rem}
+.bulletin-entry{display:grid;gap:.35rem;padding:.7rem;border:1px solid #354657;border-radius:5px;color:inherit;text-decoration:none;overflow-wrap:anywhere}
+a.bulletin-entry:hover,a.bulletin-entry:focus-visible{border-color:#87ddd2;background:#142331}
+.bulletin-text{white-space:pre-wrap;overflow-wrap:anywhere}
+.mando-top h2{overflow-wrap:anywhere;max-width:100%}

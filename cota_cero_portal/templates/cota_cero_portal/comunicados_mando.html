@@ -1,0 +1,49 @@
+{% extends "cota_cero_portal/base.html" %}
+{% block title %}Comunicaciones de Mando | COTA CERO{% endblock %}
+{% block panel_class %}mando-panel{% endblock %}
+{% block content %}
+  <div class="mando-top">
+    <div><h2>Comunicaciones de Mando</h2><p>Comunicados ficticios para los comandantes de la flota.</p></div>
+    <a class="button" href="{% url 'cota_cero_portal:centro_mando' %}">Volver al Centro de Mando</a>
+  </div>
+  <div class="bulletin-grid">
+    <section class="mando-card">
+      <h3>Nuevo comunicado</h3>
+      <form method="post" class="bulletin-form">
+        {% csrf_token %}
+        {{ form.identificador }}
+        {{ form.non_field_errors }}
+        <div>{{ form.prioridad.label_tag }}{{ form.prioridad }}{{ form.prioridad.errors }}</div>
+        <div>{{ form.asunto.label_tag }}{{ form.asunto }}{{ form.asunto.errors }}</div>
+        <div>{{ form.texto.label_tag }}{{ form.texto }}{{ form.texto.errors }}</div>
+        <fieldset><legend>Destinatarios</legend>
+          <div class="bulletin-recipient">{{ form.todos }}{{ form.todos.label_tag }}</div>
+          {{ form.destinatarios }}{{ form.destinatarios.errors }}{{ form.todos.errors }}
+        </fieldset>
+        <p class="muted">El comunicado permanece pendiente hasta que el juego confirme recepción con enlace. No ejecuta acciones de la tripulación.</p>
+        <button type="submit">Enviar comunicado</button>
+      </form>
+    </section>
+    <section class="mando-card">
+      <h3>Historial de envíos</h3>
+      {% if page.object_list %}
+        <div class="bulletin-history">
+          {% for item in page %}
+            <a class="bulletin-entry" href="{% url 'cota_cero_portal:comunicado_mando' item.pk %}">
+              <span class="muted">{{ item.creado_en|date:"d/m/Y H:i" }} · {{ item.get_prioridad_display }}</span>
+              <strong>{{ item.asunto }}</strong>
+              <span class="muted">{{ item.destinatarios.all|length }} destinatarios</span>
+            </a>
+          {% endfor %}
+        </div>
+        <div class="mando-actions">
+          {% if page.has_previous %}<a class="fleet-link" href="?page={{ page.previous_page_number }}">Anterior</a>{% endif %}
+          <span class="muted">{{ page.number }} / {{ page.paginator.num_pages }}</span>
+          {% if page.has_next %}<a class="fleet-link" href="?page={{ page.next_page_number }}">Siguiente</a>{% endif %}
+        </div>
+      {% else %}
+        <p class="muted">Todavía no se han enviado comunicados.</p>
+      {% endif %}
+    </section>
+  </div>
+{% endblock %}

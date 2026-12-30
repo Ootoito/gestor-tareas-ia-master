@@ -2,16 +2,22 @@ import os
 
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import LoginView, LogoutView
-from django.shortcuts import render
+from django.shortcuts import render, redirect
 from django.http import Http404
 from django.urls import reverse_lazy
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_safe
+from django.views.decorators.http import require_safe, require_http_methods
 from django.views.decorators.vary import vary_on_cookie
 
 from .services import plaza_autorizada, mando_autorizado, es_administrador_tecnico
 from .motor_control import motor_deseado
 from .fleet import fleet_rows
+from .forms_mando import ComunicadoForm
+from .command_bulletins import send_bulletin
+from .models import ComunicadoMando
+from django.core.paginator import Paginator
+from django.views.decorators.csrf import csrf_protect
+from uuid import uuid4
 
 
 class AccesoCotaCero(LoginView):
@@ -75,3 +81,49 @@ def ficha_submarino(request, usuario_id):
     if row is None:
         raise Http404
     return render(request, "cota_cero_portal/ficha_submarino.html", {"submarino": row})
+
+
+@never_cache
+@vary_on_cookie
+@require_http_methods(["GET", "HEAD", "POST"])
+@login_required(login_url="cota_cero_portal:login")
+@csrf_protect
+def comunicados_mando(request):
+    if not mando_autorizado(request.user):
+        return render(request, "cota_cero_portal/mando_denegado.html", status=403)
+    form = ComunicadoForm(request.POST if request.method == "POST" else None,
+                         initial={"identificador": uuid4(), "prioridad": "NORMAL"})
+    if request.method == "POST" and form.is_valid():
+        data = form.cleaned_data
+        try:
+            comunicado = send_bulletin(
+                actor=request.user, identifier=data["identificador"],
+                priority=data["prioridad"], subject=data["asunto"], body=data["texto"],
+                recipients=[u.pk for u in data["destinatarios"]], all_players=data["todos"])
+        except PermissionError:
+            return render(request, "cota_cero_portal/mando_denegado.html", status=403)
+        except ValueError as exc:
+            form.add_error(None, str(exc))
+        else:
+            return redirect("cota_cero_portal:comunicado_mando", identificador=comunicado.pk)
+    page = Paginator(ComunicadoMando.objects.prefetch_related("destinatarios"), 20).get_page(
+        request.GET.get("page"))
+    return render(request, "cota_cero_portal/comunicados_mando.html", {
+        "form": form, "page": page,
+    }, status=400 if request.method == "POST" else 200)
+
+
+@never_cache
+@vary_on_cookie
+@require_safe
+@login_required(login_url="cota_cero_portal:login")
+def comunicado_mando(request, identificador):
+    if not mando_autorizado(request.user):
+        return render(request, "cota_cero_portal/mando_denegado.html", status=403)
+    comunicado = ComunicadoMando.objects.filter(pk=identificador).first()
+    if comunicado is None:
+        raise Http404
+    return render(request, "cota_cero_portal/comunicado_mando.html", {
+        "comunicado": comunicado,
+        "destinatarios": comunicado.destinatarios.select_related("usuario").order_by("usuario_id"),
+    })

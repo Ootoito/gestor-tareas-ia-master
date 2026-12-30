@@ -1,0 +1,25 @@
+{% extends "cota_cero_portal/base.html" %}
+{% block title %}Comunicado | COTA CERO{% endblock %}
+{% block panel_class %}mando-panel{% endblock %}
+{% block content %}
+  <div class="mando-top">
+    <div><h2>{{ comunicado.asunto }}</h2><p>{{ comunicado.get_prioridad_display }} · {{ comunicado.creado_en|date:"d/m/Y H:i" }} · {{ comunicado.firma }}</p></div>
+    <a class="button" href="{% url 'cota_cero_portal:comunicados_mando' %}">Volver a comunicaciones</a>
+  </div>
+  <div class="bulletin-grid">
+    <section class="mando-card"><h3>Mensaje enviado</h3><p class="bulletin-text">{{ comunicado.texto }}</p></section>
+    <section class="mando-card">
+      <h3>Destinatarios</h3>
+      <div class="bulletin-history">
+        {% for row in destinatarios %}
+        <div class="bulletin-entry"><strong>{{ row.usuario.get_username }}</strong>
+          <span class="fleet-status {% if row.recibido_en %}fleet-running{% endif %}">{{ row.estado }}</span>
+          {% if row.recibido_en %}<span class="muted">Recibido: {{ row.recibido_en|date:"d/m/Y H:i:s" }}</span>{% endif %}
+          {% if row.leido_en %}<span class="muted">Leído: {{ row.leido_en|date:"d/m/Y H:i:s" }}</span>{% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      <a class="button secondary-link" href="{% url 'cota_cero_portal:comunicado_mando' comunicado.pk %}">Actualizar estados</a>
+    </section>
+  </div>
+{% endblock %}

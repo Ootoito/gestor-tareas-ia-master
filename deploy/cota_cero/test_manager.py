@@ -193,5 +193,66 @@ class RoutingTests(unittest.TestCase):
             self.assertFalse(ops.pending_path.exists())
 
 
+
+
+class BulletinBridgeTests(unittest.TestCase):
+    def row(self):
+        import uuid
+        return {"id": str(uuid.uuid4()), "priority": "NORMAL",
+                "subject": "Boletin", "body": "Juego ficticio"}
+
+    def test_only_running_and_ack(self):
+        import json
+        one, two = self.row(), self.row()
+        plan = {"4": [one], "22": [two]}
+        with patch.object(m, "run", return_value=Mock(stdout=json.dumps(plan))) as run, \
+             patch.object(m, "bulletin_exchange", return_value=[{"id": one["id"], "state": "READ"}]) as exchange:
+            m.deliver_bulletins({"4": {"state": "running"}, "22": {"state": "stopped"}})
+        exchange.assert_called_once_with("4", [one])
+        self.assertEqual(run.call_count, 2)
+        self.assertEqual(json.loads(run.call_args.kwargs["data"])["user_id"], 4)
+
+    def test_failure_does_not_block_other_instance(self):
+        import json
+        one, two = self.row(), self.row()
+        with patch.object(m, "run", return_value=Mock(stdout=json.dumps({"4": [one], "22": [two]}))) as run, \
+             patch.object(m, "bulletin_exchange", side_effect=[RuntimeError(), [{"id": two["id"], "state": "RECEIVED"}]]) as exchange:
+            m.deliver_bulletins({"4": {"state": "running"}, "22": {"state": "running"}})
+        self.assertEqual(exchange.call_count, 2)
+        self.assertEqual(json.loads(run.call_args.kwargs["data"])["user_id"], 22)
+
+    def test_rejects_malformed_before_contact(self):
+        import json
+        with patch.object(m, "run", return_value=Mock(stdout=json.dumps({"../4": [self.row()]}))), \
+             patch.object(m, "bulletin_exchange") as exchange:
+            with self.assertRaises(RuntimeError):
+                m.deliver_bulletins({})
+        exchange.assert_not_called()
+
+
+    def test_private_socket_request_and_receipt_validation(self):
+        import json
+        import hashlib
+        import hmac
+        row = self.row()
+        connection = Mock()
+        response = connection.getresponse.return_value
+        response.status = 200
+        response.read.return_value = json.dumps({"receipts": [{"id": row["id"], "state": "READ"}]}).encode()
+        with patch.object(m, "credential", return_value="b"*64), \
+             patch.object(m, "UnixHTTPConnection", return_value=connection) as factory:
+            self.assertEqual(m.bulletin_exchange("4", [row])[0]["state"], "READ")
+            factory.assert_called_once_with("/run/cota-cero-4/uvicorn.sock")
+            request = connection.request.call_args
+            self.assertEqual(request.args, ("POST", "/api/_mando/intercambio"))
+            self.assertEqual(json.loads(request.kwargs["body"]), {"messages": [row]})
+            proof = hmac.new(("b"*64).encode(), b"COTA-CERO:MANDO:V1", hashlib.sha256).hexdigest()
+            self.assertEqual(request.kwargs["headers"]["X-Cota-Mando-Proof"], proof)
+            response.read.return_value = json.dumps({"receipts": [{"id": "wrong", "state": "READ"}]}).encode()
+            with self.assertRaises(RuntimeError):
+                m.bulletin_exchange("4", [row])
+        self.assertEqual(connection.close.call_count, 2)
+
+
 if __name__=="__main__":
     unittest.main()
