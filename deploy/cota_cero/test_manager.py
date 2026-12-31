@@ -254,5 +254,89 @@ class BulletinBridgeTests(unittest.TestCase):
         self.assertEqual(connection.close.call_count, 2)
 
 
+class MissionBridgeTests(unittest.TestCase):
+    def row(self):
+        import uuid, hashlib
+        document = '{"title":"Juego ficticio"}'
+        return {"id": str(uuid.uuid4()), "digest": hashlib.sha256(document.encode()).hexdigest(),
+                "document": document, "operation": "validate"}
+
+    @staticmethod
+    def receipt(row,state,session=None):
+        return {k: row[k] for k in ("id", "digest", "operation")} | {"state":state,"session_id":session}
+
+    def test_running_only_and_receipt(self):
+        import json
+        one,two=self.row(),self.row()
+        with patch.object(m,"run",return_value=Mock(stdout=json.dumps({"4":[one],"22":[two]}))) as run, \
+             patch.object(m,"mission_exchange",return_value=self.receipt(one,"VALID")) as exchange:
+            m.deliver_missions({"4":{"state":"running"},"22":{"state":"stopped"}})
+        exchange.assert_called_once_with("4",one)
+        self.assertEqual(run.call_count,2)
+        self.assertEqual(json.loads(run.call_args.kwargs["data"])["receipt"]["state"],"VALID")
+
+    def test_bad_digest_rejected_before_connection(self):
+        import json
+        row=self.row()
+        row["digest"]="0"*64
+        with patch.object(m,"run",return_value=Mock(stdout=json.dumps({"4":[row]}))), \
+             patch.object(m,"mission_exchange") as exchange:
+            with self.assertRaises(RuntimeError):
+                m.deliver_missions({"4":{"state":"running"}})
+            exchange.assert_not_called()
+
+    def test_private_socket_and_identity(self):
+        import json
+        row=self.row()
+        connection=Mock()
+        response=connection.getresponse.return_value
+        response.status=200
+        response.read.return_value=json.dumps(self.receipt(row,"VALID")).encode()
+        with patch.object(m,"credential",return_value="b"*64), \
+             patch.object(m,"UnixHTTPConnection",return_value=connection) as factory:
+            self.assertEqual(m.mission_exchange("4",row)["state"],"VALID")
+            factory.assert_called_once_with("/run/cota-cero-4/uvicorn.sock")
+            request=connection.request.call_args
+            self.assertEqual(request.args,("POST","/api/_mando/misiones"))
+            self.assertEqual(json.loads(request.kwargs["body"]),row)
+            response.read.return_value=json.dumps({**self.receipt(row,"VALID"),"id":"wrong"}).encode()
+            with self.assertRaises(RuntimeError):
+                m.mission_exchange("4",row)
+
+    def test_retry_after_failure_and_no_ack_for_offer(self):
+        import json
+        one,two=self.row(),self.row()
+        two["operation"]="offer"
+        with patch.object(m,"run",return_value=Mock(stdout=json.dumps({"4":[one],"22":[two]}))) as run, \
+             patch.object(m,"mission_exchange",side_effect=[RuntimeError(),self.receipt(two,"OFFERED")]) as exchange:
+            m.deliver_missions({"4":{"state":"running"},"22":{"state":"running"}})
+        self.assertEqual(exchange.call_count,2)
+        self.assertEqual(run.call_count,1)
+
+
+class TrackingBridgeTests(unittest.TestCase):
+    def test_ack_only_after_portal_commit(self):
+        import json
+        session = "a"*32
+        payload = {"current": None, "terminal": [{"session_id": session}]}
+        with patch.object(m,"tracking_exchange",side_effect=[payload, {"acknowledged":True}]) as exchange, \
+             patch.object(m,"run",return_value=Mock(stdout=json.dumps({"ack":[session]}))) as run:
+            m.deliver_tracking({"4":{"state":"running"},"22":{"state":"stopped"}})
+            self.assertEqual(exchange.call_count,2)
+            self.assertEqual(exchange.call_args.args,("4",[session]))
+            self.assertEqual(json.loads(run.call_args.kwargs["data"])["tracking"],payload)
+        with patch.object(m,"tracking_exchange",return_value=payload) as exchange, \
+             patch.object(m,"run",side_effect=RuntimeError()):
+            m.deliver_tracking({"4":{"state":"running"}})
+            exchange.assert_called_once_with("4",[])
+
+    def test_bad_ack_not_forwarded(self):
+        import json
+        with patch.object(m,"tracking_exchange",return_value={"current":None,"terminal":[]}) as exchange, \
+             patch.object(m,"run",return_value=Mock(stdout=json.dumps({"ack":["a"*32]}))):
+            m.deliver_tracking({"4":{"state":"running"}})
+            exchange.assert_called_once_with("4",[])
+
+
 if __name__=="__main__":
     unittest.main()

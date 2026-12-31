@@ -1,0 +1,31 @@
+{% extends "cota_cero_portal/base.html" %}
+{% block title %}Asignación | COTA CERO{% endblock %}
+{% block panel_class %}mando-panel{% endblock %}
+{% block content %}
+<div class="mando-top"><h2>{{ mission.titulo }}</h2><a class="button" href="{% url 'cota_cero_portal:misiones_mando' %}">Volver a misiones</a></div>
+<section class="mando-card"><h3>Validación del escenario</h3><p class="mando-state">{{ mission.get_validacion_display }}</p>{% if mission.validacion == "PENDING" %}<p>La misión espera la comprobación completa; aún no se distribuye. Debe estar operativo el motor de algún destinatario.</p>{% elif mission.validacion == "INVALID" %}<p>Corrige el archivo en el editor y crea una nueva asignación.</p>{% endif %}</section>
+<section class="mando-card"><h3>Briefing</h3><div>{{ mission.briefing|linebreaks }}</div></section>
+<section class="mando-card"><h3>Estado por comandante</h3>
+<div class="fleet-table-wrap"><table class="fleet-table"><thead><tr><th>Comandante</th><th>Comunicado</th><th>Aceptación</th><th>Inicio confirmado</th></tr></thead><tbody>
+{% for row in recipients %}<tr><td>{{ row.usuario.get_username }}</td><td>{% if mission.validacion == "VALID" or row.recibido_en %}{{ row.estado }}{% else %}No distribuido{% endif %}</td><td>{% if row.aceptacion_mision %}Aceptada · {{ row.aceptacion_mision.aceptada_en|date:"d/m/Y H:i" }}{% else %}Pendiente{% endif %}</td><td>{% if row.aceptacion_mision.iniciada_en %}Iniciada · {{ row.aceptacion_mision.iniciada_en|date:"d/m/Y H:i" }}{% else %}Sin inicio confirmado{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>
+<p class="muted">El inicio confirmado es histórico. Las observaciones en curso caducan a los 120 segundos; una ausencia de datos no implica abandono ni fracaso.</p>
+</section>
+<section class="mando-card">
+<div class="mando-top"><h3>Seguimiento e informes</h3><a class="button" href="{% url 'cota_cero_portal:mision_mando' mission.pk %}">Actualizar</a></div>
+{% for row in recipients %}
+<h4>{{ row.usuario.get_username }}</h4>
+{% for attempt in row.attempts %}
+<div class="mando-card">
+<p class="mando-state">{% if attempt.estado == "ACTIVE" %}{% if attempt.fresh %}{% if attempt.datos.paused %}En curso · En pausa{% else %}En curso{% endif %}{% elif attempt.actual %}Sin datos recientes · Último estado: en curso{% else %}Ya no es la partida observada · Último estado: en curso{% endif %}{% else %}{{ attempt.get_estado_display }}{% endif %}</p>
+<p class="muted">Sesión {{ attempt.sesion|slice:":8" }} · Última observación: {{ attempt.observada_en|date:"d/m/Y H:i:s" }}</p>
+<p>Obligatorios: {{ attempt.datos.required_completed }} / {{ attempt.datos.required_total }} · Secundarios: {{ attempt.datos.optional_completed }} / {{ attempt.datos.optional_total }} · Tiempo simulado: {{ attempt.datos.elapsed_seconds|floatformat:1 }} s</p>
+{% if attempt.datos.assessment %}<a class="button" href="{% url 'cota_cero_portal:informe_mando' attempt.pk %}">Descargar informe TXT</a><p>Resultado: {% if attempt.datos.assessment == "FULL_SUCCESS" %}Éxito completo{% elif attempt.datos.assessment == "SUCCESS_WITH_PENDING_OPTIONALS" %}Éxito con secundarios pendientes{% elif attempt.datos.assessment == "SUCCESS" %}Misión cumplida{% else %}{{ attempt.get_estado_display }}{% endif %}</p>{% endif %}
+<details><summary>Objetivos del intento</summary><div class="fleet-table-wrap"><table class="fleet-table"><thead><tr><th>Objetivo</th><th>Tipo</th><th>Estado</th><th>Cierre (s)</th></tr></thead><tbody>
+{% for objective in attempt.datos.objectives %}<tr><td>{{ objective.title }}</td><td>{% if objective.required %}Obligatorio{% else %}Secundario{% endif %}</td><td>{% if objective.state == "COMPLETED" %}Completado{% elif objective.state == "ACTIVE" %}Activo{% elif objective.state == "PENDING" %}Pendiente{% elif objective.state == "FAILED" %}Fallido{% else %}No realizado{% endif %}</td><td>{{ objective.finished_at_seconds|default_if_none:"—" }}</td></tr>{% endfor %}
+</tbody></table></div></details>
+</div>
+{% empty %}<p class="muted">Sin observaciones del motor.</p>{% endfor %}
+{% endfor %}
+</section>
+{% endblock %}

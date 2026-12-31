@@ -4,6 +4,7 @@
   {% if plaza %}
     <h2>Acceso autorizado</h2>
     <p>Plaza de jugador: {{ plaza.numero }}</p>
+    <p><a class="button" href="{% url 'cota_cero_portal:misiones_asignadas' %}">Misiones asignadas</a></p>
     {% if not motor_deseado %}
     <p class="notice">El administrador ha solicitado detener tu motor de simulación.</p>
     {% elif online_enabled %}

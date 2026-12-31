@@ -554,6 +554,121 @@ def deliver_bulletins(observed):
                 print(f"Jugador {uid}: acuses pendientes ({error_code(exc)})", flush=True)
 
 
+MISSION_COMMAND = INV[:-1] + ["cota_cero_misiones_mando"]
+MISSION_MAX_JOBS = 5
+MISSION_MAX_DOCUMENT = 524288
+
+
+def mission_exchange(uid, row):
+    require(valid_id(uid), "Identidad de mision invalida.")
+    secret = credential(uid)
+    proof = hmac.new(secret.encode("ascii"), b"COTA-CERO:MANDO:V1",
+                     hashlib.sha256).hexdigest()
+    conn = UnixHTTPConnection(f"/run/cota-cero-{uid}/uvicorn.sock")
+    try:
+        conn.request("POST", "/api/_mando/misiones",
+                     body=json.dumps(row, ensure_ascii=True).encode("ascii"),
+                     headers={"Content-Type": "application/json",
+                              "X-Cota-User-Id": uid,
+                              "X-Cota-Instance-Secret": secret,
+                              "X-Cota-Mando-Proof": proof})
+        response = conn.getresponse()
+        require(response.status == 200, "Intercambio de mision no disponible.")
+        raw = response.read(4097)
+        require(len(raw) <= 4096, "Acuse de mision excesivo.")
+        result = json.loads(raw)
+        require(type(result) is dict and set(result) == {"id", "digest", "operation", "state", "session_id"}
+                and all(result[k] == row[k] for k in ("id", "digest", "operation")),
+                "Acuse de mision invalido.")
+        state, session = result["state"], result["session_id"]
+        require((row["operation"] == "validate" and state in ("VALID", "INVALID") and session is None)
+                or (row["operation"] == "offer" and
+                    ((state in ("OFFERED", "INVALID") and session is None)
+                     or (state == "STARTED" and type(session) is str and re.fullmatch(r"[0-9a-f]{32}", session)))),
+                "Estado de mision invalido.")
+        return result
+    finally:
+        conn.close()
+
+
+def deliver_missions(observed):
+    output = run(*MISSION_COMMAND, capture=True).stdout
+    # In the worst case the JSON string escapes every character of a bounded
+    # document. Never forward a path or process credential from the portal.
+    require(len(output) <= 27_000_000, "Cola de misiones excesiva.")
+    batches = json.loads(output)
+    require(type(batches) is dict and len(batches) <= 5, "Cola de misiones invalida.")
+    for uid, rows in batches.items():
+        require(valid_id(uid) and type(rows) is list and len(rows) <= MISSION_MAX_JOBS,
+                "Destinatario de mision invalido.")
+        seen = set()
+        for row in rows:
+            require(type(row) is dict and set(row) == {"id", "digest", "document", "operation"}
+                    and type(row["id"]) is str and str(uuid.UUID(row["id"])) == row["id"]
+                    and row["id"] not in seen and row["operation"] in ("validate", "offer")
+                    and type(row["digest"]) is str and re.fullmatch(HEX, row["digest"])
+                    and type(row["document"]) is str and len(row["document"]) <= MISSION_MAX_DOCUMENT
+                    and hashlib.sha256(row["document"].encode("ascii")).hexdigest() == row["digest"],
+                    "Documento de mision invalido.")
+            seen.add(row["id"])
+    for uid, rows in batches.items():
+        if observed.get(uid, {}).get("state") != "running":
+            continue
+        for row in rows:
+            try:
+                result = mission_exchange(uid, row)
+                if result["state"] != "OFFERED":
+                    run(*MISSION_COMMAND, "--acuse", capture=True,
+                        data=json.dumps({"user_id": int(uid), "receipt": result}))
+            except Exception as exc:
+                print(f"Jugador {uid}: mision pendiente ({error_code(exc)})", flush=True)
+
+
+def tracking_exchange(uid, ack):
+    require(valid_id(uid), "Identidad de seguimiento invalida.")
+    secret = credential(uid)
+    proof = hmac.new(secret.encode("ascii"), b"COTA-CERO:MANDO:V1",
+                     hashlib.sha256).hexdigest()
+    conn = UnixHTTPConnection(f"/run/cota-cero-{uid}/uvicorn.sock")
+    try:
+        conn.request("POST", "/api/_mando/seguimiento",
+                     body=json.dumps({"ack": ack}).encode("ascii"),
+                     headers={"Content-Type": "application/json", "X-Cota-User-Id": uid,
+                              "X-Cota-Instance-Secret": secret, "X-Cota-Mando-Proof": proof})
+        response = conn.getresponse()
+        require(response.status == 200, "Seguimiento no disponible.")
+        raw = response.read(262145)
+        require(len(raw) <= 262144, "Seguimiento excesivo.")
+        result = json.loads(raw)
+        if ack:
+            require(result == {"acknowledged": True}, "Acuse invalido.")
+        else:
+            require(type(result) is dict and set(result) == {"current", "terminal"}
+                    and type(result["terminal"]) is list and len(result["terminal"]) <= 5,
+                    "Seguimiento invalido.")
+        return result
+    finally:
+        conn.close()
+
+
+def deliver_tracking(observed):
+    for uid, state in observed.items():
+        if state.get("state") != "running":
+            continue
+        try:
+            payload = tracking_exchange(uid, [])
+            result = run(*MISSION_COMMAND, "--seguimiento", capture=True,
+                         data=json.dumps({"user_id": int(uid), "tracking": payload},
+                                         ensure_ascii=False))
+            ack = json.loads(result.stdout)["ack"]
+            require(ack == [row["session_id"] for row in payload["terminal"]],
+                    "Acuse de seguimiento invalido.")
+            if ack:
+                tracking_exchange(uid, ack)
+        except Exception as exc:
+            print(f"Jugador {uid}: seguimiento pendiente ({error_code(exc)})", flush=True)
+
+
 def private_dir(path, mode):
     st = safe_dir(path)
     require(st.st_uid == st.st_gid == 0 and stat.S_IMODE(st.st_mode) == mode,
@@ -593,6 +708,14 @@ def main():
         report = {"schema_version": 1, "generated_at": datetime.now(timezone.utc).isoformat(),
                   "instances": observed}
         atomic_write(RUNTIME / "status.json", json.dumps(report).encode(), 0o644)
+        try:
+            deliver_missions(observed)
+        except Exception as exc:
+            print(f"Misiones pendientes ({error_code(exc)})", flush=True)
+        try:
+            deliver_tracking(observed)
+        except Exception as exc:
+            print(f"Seguimiento pendiente ({error_code(exc)})", flush=True)
         try:
             deliver_bulletins(observed)
         except Exception as exc:

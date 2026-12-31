@@ -1,5 +1,6 @@
 """Persistent fictional bulletin queue; independent of game sessions."""
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from uuid import UUID
 
@@ -48,7 +49,7 @@ def send_bulletin(*, actor, identifier, priority, subject, body, recipients, all
     if ComunicadoMando.objects.count() >= MAX_HISTORY:
         raise ValueError("Historial de comunicados lleno. Consulta con administración.")
     for uid in selected:
-        if DestinatarioComunicado.objects.filter(usuario_id=uid, leido_en__isnull=True).count() >= MAX_UNREAD:
+        if DestinatarioComunicado.objects.filter(usuario_id=uid, leido_en__isnull=True).exclude(comunicado__mision_mando__validacion="INVALID").count() >= MAX_UNREAD:
             raise ValueError("Un destinatario tiene demasiados comunicados sin leer.")
     comunicado = ComunicadoMando.objects.create(
         identificador=identifier, autor=actor, firma=actor.get_username(), para_todos=all_players,
@@ -64,6 +65,8 @@ def pending_batches():
     result = {}
     for uid in authorized_recipients().values_list("usuario_id", flat=True):
         rows = (DestinatarioComunicado.objects.filter(usuario_id=uid, leido_en__isnull=True)
+                .filter(Q(comunicado__mision_mando__isnull=True) |
+                        Q(comunicado__mision_mando__validacion="VALID"))
                 .select_related("comunicado")
                 .annotate(rank=Case(When(comunicado__prioridad="URGENT", then=Value(0)),
                                     When(comunicado__prioridad="PRIORITY", then=Value(1)),

@@ -1,0 +1,5 @@
+<div class="mando-actions">
+{% if page.has_previous %}<a class="fleet-link" href="?page={{ page.previous_page_number }}">Anterior</a>{% endif %}
+<span class="muted">{{ page.number }} / {{ page.paginator.num_pages }}</span>
+{% if page.has_next %}<a class="fleet-link" href="?page={{ page.next_page_number }}">Siguiente</a>{% endif %}
+</div>

@@ -1,0 +1,28 @@
+{% extends "cota_cero_portal/base.html" %}
+{% block title %}Misiones de Mando | COTA CERO{% endblock %}
+{% block panel_class %}mando-panel{% endblock %}
+{% block content %}
+<div class="mando-top"><h2>Misiones de Mando</h2><a class="button" href="{% url 'cota_cero_portal:centro_mando' %}">Volver al Centro de Mando</a></div>
+<div class="bulletin-grid">
+<section class="mando-card">
+<h3>Asignar una misión</h3>
+<p>Importa un JSON versión 5 previamente validado en el editor. Solo las misiones compartidas se conservan en el portal.</p>
+<form method="post" enctype="multipart/form-data" class="bulletin-form">
+{% csrf_token %}{{ form.identificador }}{{ form.non_field_errors }}
+<div>{{ form.archivo.label_tag }}{{ form.archivo }}{{ form.archivo.errors }}</div>
+<button name="accion" value="validar" type="submit" class="secondary">Comprobar archivo</button>
+{% if preview %}<p class="mando-state">Formato admitido: {{ preview.title }}</p><p class="muted">Comprobación de estructura, no validación completa del simulador. Selecciona de nuevo el mismo archivo para asignarlo.</p>{% endif %}
+<fieldset><legend>Destinatarios</legend>{{ form.todos }} {{ form.todos.label_tag }}{{ form.todos.errors }}
+{{ form.destinatarios }}{{ form.destinatarios.errors }}</fieldset>
+<div>{{ form.confirmar }} {{ form.confirmar.label_tag }}{{ form.confirmar.errors }}</div>
+<p class="muted">Tras superar la validación completa del motor se enviará un comunicado prioritario. La aceptación y el inicio de la partida corresponden al jugador.</p>
+<button name="accion" value="asignar" type="submit">Asignar misión</button>
+</form>
+</section>
+<section class="mando-card"><h3>Misiones compartidas</h3>
+{% for mission in page %}
+<p><a class="fleet-link" href="{% url 'cota_cero_portal:mision_mando' mission.pk %}">{{ mission.titulo }}</a> · {{ mission.get_validacion_display }} · {{ mission.comunicado.creado_en|date:"d/m/Y H:i" }}</p>
+{% empty %}<p>No hay misiones asignadas.</p>{% endfor %}
+{% include "cota_cero_portal/paginacion_mando.html" %}
+</section></div>
+{% endblock %}

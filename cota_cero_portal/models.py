@@ -149,3 +149,49 @@ class DestinatarioComunicado(models.Model):
     @property
     def estado(self):
         return "Leído" if self.leido_en else "Recibido" if self.recibido_en else "Pendiente"
+
+
+class MisionMando(models.Model):
+    """Shared assignment only, never a personal mission catalogue."""
+    comunicado = models.OneToOneField(ComunicadoMando, primary_key=True,
+                                    on_delete=models.CASCADE, related_name="mision_mando")
+    titulo = models.CharField(max_length=100)
+    documento = models.TextField(editable=False)
+    huella = models.CharField(max_length=64, editable=False)
+    validacion = models.CharField(max_length=8, default="PENDING", choices=[
+        ("PENDING", "Pendiente de validación"),
+        ("VALID", "Validada por el motor"),
+        ("INVALID", "Rechazada por el motor")])
+    validada_en = models.DateTimeField(null=True, blank=True)
+
+    @property
+    def briefing(self):
+        import json
+        return json.loads(self.documento)["briefing"]
+
+
+class AceptacionMisionMando(models.Model):
+    destino = models.OneToOneField(DestinatarioComunicado, primary_key=True,
+                                   on_delete=models.CASCADE, related_name="aceptacion_mision")
+    aceptada_en = models.DateTimeField(auto_now_add=True)
+    solicitada_en = models.DateTimeField(null=True, blank=True)
+    iniciada_en = models.DateTimeField(null=True, blank=True)
+    sesion_inicio = models.CharField(max_length=32, blank=True)
+
+
+class SeguimientoMisionMando(models.Model):
+    """Observation of one fictional mission attempt; never a control channel."""
+    aceptacion = models.ForeignKey(AceptacionMisionMando, on_delete=models.CASCADE,
+                                   related_name="intentos")
+    sesion = models.CharField(max_length=32)
+    estado = models.CharField(max_length=12, choices=[
+        ("ACTIVE", "En curso"), ("COMPLETED", "Completada"),
+        ("FAILED", "Fallida"), ("ABORTED", "Cancelada"), ("EXPIRED", "Plazo agotado")])
+    actual = models.BooleanField(default=False)
+    observada_en = models.DateTimeField()
+    datos = models.JSONField()
+
+    class Meta:
+        ordering = ["-observada_en", "-pk"]
+        constraints = [models.UniqueConstraint(fields=["aceptacion", "sesion"],
+                                               name="cc_mando_intento_unico")]
