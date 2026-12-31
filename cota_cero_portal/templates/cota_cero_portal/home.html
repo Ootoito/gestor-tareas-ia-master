@@ -15,6 +15,9 @@
   {% elif mando %}
     <h2>Acceso al mando autorizado</h2>
     <p>Tu cuenta no tiene una plaza de jugador asignada.</p>
+  {% elif diseno %}
+    <h2>Acceso de diseño autorizado</h2>
+    <p>Tu cuenta no tiene una plaza de jugador asignada.</p>
   {% else %}
     <h2>Acceso no autorizado</h2>
     <p>Tu cuenta no tiene una plaza asignada para COTA CERO. Contacta con el administrador.</p>
@@ -26,9 +29,13 @@
       <p><a class="button" href="{% url 'cota_cero_portal:centro_mando' %}">Entrar al Centro de Mando</a></p>
     </section>
   {% endif %}
+  {% if diseno %}
+    <section class="portal-section"><h2>Catálogo de submarinos</h2><p><a class="button" href="{% url 'cota_cero_portal:catalogo_submarinos' %}">Abrir editor de submarinos</a></p></section>
+  {% endif %}
   {% if administrador_tecnico %}
-    <p><a class="button" href="{% url 'admin:cota_cero_portal_panel_instancias' %}">Gestionar jugadores e instancias</a></p>
-    <p><a class="button" href="{% url 'admin:cota_cero_portal_rolalmirante_changelist' %}">Gestionar roles de Almirante</a></p>
+    <section class="portal-section"><h2>Administración</h2>
+      <p><a class="button" href="{% url 'cota_cero_portal:administracion' %}">Abrir administración de COTA CERO</a></p>
+    </section>
   {% endif %}
   <form method="post" action="{% url 'cota_cero_portal:logout' %}">
     {% csrf_token %}

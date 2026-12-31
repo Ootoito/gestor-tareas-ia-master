@@ -712,6 +712,50 @@ def deliver_decisions(observed):
             print(f"Jugador {uid}: respuestas pendientes ({error_code(exc)})", flush=True)
 
 
+CORRESPONDENCE_COMMAND = INV[:-1] + ["cota_cero_correspondencia"]
+
+
+def correspondence_exchange(uid, ack):
+    require(valid_id(uid), "Identidad de correspondencia invalida.")
+    secret = credential(uid)
+    proof = hmac.new(secret.encode("ascii"), b"COTA-CERO:MANDO:V1",
+                     hashlib.sha256).hexdigest()
+    conn = UnixHTTPConnection(f"/run/cota-cero-{uid}/uvicorn.sock")
+    try:
+        conn.request("POST", "/api/_mando/correspondencia",
+                     body=json.dumps({"ack": ack}).encode("ascii"),
+                     headers={"Content-Type": "application/json", "X-Cota-User-Id": uid,
+                              "X-Cota-Instance-Secret": secret, "X-Cota-Mando-Proof": proof})
+        response = conn.getresponse()
+        require(response.status == 200, "Correspondencia no disponible.")
+        raw = response.read(250001)
+        require(len(raw) <= 250000, "Lote excesivo.")
+        result = json.loads(raw)
+        require(type(result) is dict and set(result) == {"messages"}
+                and type(result["messages"]) is list and len(result["messages"]) <= 10,
+                "Correspondencia invalida.")
+        return result["messages"]
+    finally:
+        conn.close()
+
+
+def deliver_correspondence(observed):
+    for uid, state in observed.items():
+        if state.get("state") != "running":
+            continue
+        try:
+            rows = correspondence_exchange(uid, [])
+            if not rows:
+                continue
+            result = run(*CORRESPONDENCE_COMMAND, capture=True,
+                         data=json.dumps({"user_id": int(uid), "messages": rows}, ensure_ascii=False))
+            ack = json.loads(result.stdout)["ack"]
+            require(ack == [row["id"] for row in rows], "Acuse de correspondencia invalido.")
+            correspondence_exchange(uid, ack)
+        except Exception as exc:
+            print(f"Jugador {uid}: correspondencia pendiente ({error_code(exc)})", flush=True)
+
+
 def private_dir(path, mode):
     st = safe_dir(path)
     require(st.st_uid == st.st_gid == 0 and stat.S_IMODE(st.st_mode) == mode,
@@ -763,6 +807,10 @@ def main():
             deliver_tracking(observed)
         except Exception as exc:
             print(f"Seguimiento pendiente ({error_code(exc)})", flush=True)
+        try:
+            deliver_correspondence(observed)
+        except Exception as exc:
+            print(f"Correspondencia pendiente ({error_code(exc)})", flush=True)
         try:
             deliver_bulletins(observed)
         except Exception as exc:

@@ -1,0 +1,6 @@
+<div class="table-wrap">
+<table><thead><tr><th>Plaza</th><th>Usuario</th><th>Autorización</th><th>Motor solicitado</th><th>Estado observado</th>{% if section == "instancias" %}<th>Memoria</th><th>Acción</th>{% endif %}</tr></thead>
+<tbody>{% for row in instances %}
+<tr><td>{{ row.number }}</td><td>{% if row.user %}{{ row.user.get_username }}{% else %}—{% endif %}</td><td>{% if not row.configured %}Sin configurar{% elif not row.user %}Libre{% elif row.authorized %}<span class="positive">Autorizado</span>{% else %}Cuenta desactivada{% endif %}</td><td>{% if row.authorized %}{% if row.desired %}Habilitado{% else %}Detenido{% endif %}{% else %}—{% endif %}</td><td><span class="{% if row.state == 'running' %}positive{% elif row.state == 'failed' %}negative{% endif %}">{{ row.state_label }}</span>{% if row.restart_result %}<small class="account-kind">{{ row.restart_result }}</small>{% endif %}</td>{% if section == "instancias" %}<td>{{ row.memory_mib|default_if_none:"—" }}{% if row.memory_mib != None %} MiB{% endif %}</td><td>{% if row.authorized %}<a href="{% url 'cota_cero_portal:administracion_motor' row.number %}">Controlar</a>{% else %}—{% endif %}</td>{% endif %}</tr>
+{% endfor %}</tbody></table>
+</div>

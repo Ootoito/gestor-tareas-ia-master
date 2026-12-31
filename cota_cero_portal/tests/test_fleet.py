@@ -73,7 +73,7 @@ class FleetTests(TestCase):
         self.assertContains(r, "Sin registrar")
         self.assertIn("no-store", r["Cache-Control"])
         self.assertIn("Cookie", r["Vary"])
-        self.assertNotContains(r, self.admin_list)
+        self.assertNotContains(r, reverse("cota_cero_portal:administracion_flota"))
 
     def test_no_autorizados_y_cabeceras_falsas(self):
         self.assertEqual(self.client.get(self.ficha(self.a)).status_code, 302)
@@ -104,7 +104,7 @@ class FleetTests(TestCase):
 
     def test_administracion_registra_y_audita_sin_crear_motor(self):
         self.client.force_login(self.admin)
-        self.assertContains(self.client.get(self.home), self.admin_list)
+        self.assertContains(self.client.get(self.home), reverse("cota_cero_portal:administracion_flota"))
         self.assertEqual(self.client.post(self.add, {
             "usuario": self.b.pk, "numeral": "S-92", "modelo": "S-90",
         }).status_code, 302)

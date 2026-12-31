@@ -20,3 +20,13 @@ def mando_autorizado(usuario):
     if es_administrador_tecnico(usuario):
         return True
     return RolAlmirante.objects.filter(usuario_id=usuario.pk, activo=True).exists()
+
+
+def diseno_submarinos_autorizado(usuario):
+    """Permiso de catálogo reservado al futuro editor; no concede mando ni plaza."""
+    if not usuario.is_authenticated or not usuario.is_active:
+        return False
+    if es_administrador_tecnico(usuario):
+        return True
+    from .models import CuentaCotaCero
+    return CuentaCotaCero.objects.filter(usuario_id=usuario.pk, diseno_submarinos=True).exists()

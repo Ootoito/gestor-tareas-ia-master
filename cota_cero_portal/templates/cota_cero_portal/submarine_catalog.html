@@ -1,0 +1,75 @@
+{% load static %}
+<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Catálogo de submarinos | COTA CERO</title>
+<link rel="stylesheet" href="{% static 'cota_cero_portal/admin_area.css' %}?v=F01.30.01A">
+</head>
+<body>
+<a class="skip" href="#contenido">Saltar al contenido</a>
+<div class="shell">
+<aside class="sidebar">
+<header class="brand"><span>TaskPilot AI</span><strong>COTA CERO</strong><small>Diseño de submarinos</small></header>
+<nav aria-label="Catálogo">
+<a href="{% url 'cota_cero_portal:catalogo_submarinos' %}" {% if screen == 'catalogue' %}aria-current="page"{% endif %}>Catálogo de submarinos</a>
+<a href="{% url 'cota_cero_portal:catalogo_nuevo' %}" {% if screen == 'create' %}aria-current="page"{% endif %}>Nuevo modelo</a>
+</nav>
+<div class="side-bottom">
+{% if technical_admin %}<a href="{% url 'cota_cero_portal:administracion' %}">Administración</a>{% endif %}
+<a href="{% url 'cota_cero_portal:home' %}">Volver al portal</a>
+<form action="{% url 'cota_cero_portal:logout' %}" method="post">{% csrf_token %}<button type="submit">Cerrar sesión</button></form>
+</div>
+</aside>
+<main id="contenido">
+<header class="topbar"><span>Catálogo / {% if model %}{{ model.codigo }}{% else %}Modelos{% endif %}</span><div>{{ request.user.get_username }} <small>{% if technical_admin %}Administrador técnico{% else %}Diseñador autorizado{% endif %}</small></div></header>
+<div class="content">
+{% if messages %}<div class="feedback" role="status">{% for message in messages %}<p>{{ message }}</p>{% endfor %}</div>{% endif %}
+{% if screen == "catalogue" %}
+<h1>Catálogo de submarinos</h1>
+<p class="muted">Modelos ficticios versionados. Publicar una ficha no cambia ni inicia partidas.</p>
+<div class="toolbar"><a class="primary" href="{% url 'cota_cero_portal:catalogo_nuevo' %}">+ Nuevo modelo</a></div>
+<form method="get" class="search-form"><label for="q">Buscar código de modelo</label><div class="toolbar"><input id="q" name="q" value="{{ search }}" maxlength="80"><button type="submit" class="action">Buscar</button></div></form>
+<div class="table-wrap"><table><thead><tr><th>Código</th><th>Familia</th><th>Última publicada</th><th>Borrador</th><th>Acción</th></tr></thead><tbody>
+{% for item in models %}<tr><td><strong>{{ item.codigo }}</strong></td><td>{{ item.get_familia_display }}</td><td>{% if item.published_version %}<span class="positive">v{{ item.published_version }}</span>{% else %}—{% endif %}</td><td>{% if item.draft_version %}v{{ item.draft_version }}{% else %}—{% endif %}</td><td><a href="{% url 'cota_cero_portal:catalogo_modelo' item.codigo %}">Abrir ficha</a></td></tr>
+{% empty %}<tr><td colspan="5">No hay modelos que coincidan.</td></tr>{% endfor %}</tbody></table></div>
+{% include "cota_cero_portal/submarine_catalog_pagination.html" with pages=models %}
+{% elif screen == "create" %}
+<h1>Nuevo modelo de submarino</h1>
+<p class="muted">El código y la familia permanecen fijos. Se crea un borrador con valores de referencia ficticios y editables, no un modelo activo del simulador.</p>
+<form class="admin-form" method="post">{% csrf_token %}{{ form.as_p }}<div class="toolbar"><button class="primary" type="submit">Crear borrador</button><a href="{% url 'cota_cero_portal:catalogo_submarinos' %}">Cancelar</a></div></form>
+{% elif screen == "detail" %}
+<h1>{{ model.codigo }}</h1><p class="muted">{{ model.get_familia_display }}</p>
+<div class="toolbar">{% if draft %}<a class="primary" href="{% url 'cota_cero_portal:catalogo_revision' model.codigo draft.numero %}">Editar borrador v{{ draft.numero }}</a>{% else %}<a class="primary" href="{% url 'cota_cero_portal:catalogo_borrador' model.codigo %}">Crear nuevo borrador</a>{% endif %}</div>
+<h2>Historial de versiones</h2>
+<div class="table-wrap"><table><thead><tr><th>Versión</th><th>Nombre</th><th>Estado</th><th>Publicación</th><th>Acciones</th></tr></thead><tbody>
+{% for v in versions %}<tr><td>v{{ v.numero }}</td><td>{{ v.nombre }}</td><td>{% if v.publicada_en %}<span class="positive">Publicada</span>{% else %}Borrador{% endif %}</td><td>{{ v.publicada_en|date:"d/m/Y H:i"|default:"—" }}</td><td><div class="row-actions"><a href="{% url 'cota_cero_portal:catalogo_revision' model.codigo v.numero %}">{% if v.publicada_en %}Consultar{% else %}Editar{% endif %}</a>{% if v.publicada_en %}<a href="{% url 'cota_cero_portal:catalogo_descargar' model.codigo v.numero %}">JSON</a>{% endif %}</div></td></tr>{% endfor %}
+</tbody></table></div>
+{% include "cota_cero_portal/submarine_catalog_pagination.html" with pages=versions %}
+{% elif screen == "revision" %}
+<h1>{{ model.codigo }} · v{{ rev.numero }}</h1>
+<p class="muted">{{ model.get_familia_display }} · {% if published %}<span class="positive">Versión publicada (solo lectura)</span>{% else %}Borrador{% endif %}</p>
+<p class="muted">Configuración del catálogo. La capacidad total del pañol se calcula a partir de las tres categorías. Publicar no modifica el armamento de una partida.</p>
+{% if legacy %}<p class="muted">{% if published %}Esta versión anterior conserva su capacidad total sin desglose.{% else %}La versión anterior declaraba {{ rev.parametros.inventory_budget }} unidades sin reparto. Introduce las cantidades explícitamente y guarda el borrador antes de publicarlo.{% endif %}</p>{% endif %}
+<div class="toolbar"><a class="action" href="{% url 'cota_cero_portal:catalogo_modelo' model.codigo %}">Historial de versiones</a>{% if published %}<a class="primary" href="{% url 'cota_cero_portal:catalogo_descargar' model.codigo rev.numero %}">Descargar JSON</a>{% elif not legacy %}<a class="action" href="{% url 'cota_cero_portal:catalogo_publicar' model.codigo rev.numero %}">Publicar versión guardada</a>{% endif %}</div>
+<form class="catalog-form admin-form" method="post">
+{% csrf_token %}{{ form.edicion }}{{ form.edicion.errors }}{{ form.non_field_errors }}
+{% for title,fields in form.sections %}<fieldset><legend>{{ title }}</legend>
+{% if title == "Recursos y energía de simulación" %}<p class="muted">{% if model.familia == "NUC" %}Familia nuclear: reserva abstracta nuclear positiva; campos diésel y AIP a cero.{% elif model.familia == "AIP" %}Familia AIP: batería, diésel y AIP positivos; reserva nuclear a cero.{% else %}Familia diésel-eléctrica: batería y diésel positivos; campos AIP y reserva nuclear a cero.{% endif %}</p>{% endif %}
+<div class="catalog-grid">
+{% for field in fields %}<div class="field{% if field.name == 'descripcion' %} wide{% endif %}{% if field.field.widget.input_type == 'checkbox' %} check-field{% endif %}">
+{% if field.field.widget.input_type == 'checkbox' %}<label>{{ field }} {{ field.label }}</label>{% else %}{{ field.label_tag }}{{ field }}{% endif %}
+{{ field.errors }}
+</div>{% endfor %}
+</div></fieldset>{% endfor %}
+{% if not published %}<div class="toolbar"><button class="primary" type="submit">Validar y guardar borrador</button><a href="{% url 'cota_cero_portal:catalogo_modelo' model.codigo %}">Cancelar</a></div>{% endif %}
+</form>
+{% elif screen == "publish" or screen == "new_version" %}
+<h1>{% if screen == "publish" %}Publicar {{ model.codigo }} · v{{ rev.numero }}{% else %}Nuevo borrador · {{ model.codigo }}{% endif %}</h1>
+<p class="muted">{% if screen == "publish" %}Se publicará la última edición guardada de {{ rev.nombre }}. Esta versión quedará de solo lectura y conservará sus parámetros. No se habilita el modelo en el juego todavía.{% else %}Se copiará la última versión publicada sin modificarla. Solo puede existir un borrador por modelo.{% endif %}</p>
+<form method="post" class="admin-form">{% csrf_token %}{{ form.as_p }}<div class="toolbar"><button class="primary" type="submit">Confirmar</button><a href="{% if screen == 'publish' %}{% url 'cota_cero_portal:catalogo_revision' model.codigo rev.numero %}{% else %}{% url 'cota_cero_portal:catalogo_modelo' model.codigo %}{% endif %}">Cancelar</a></div></form>
+{% elif screen == "conflict" %}
+<h1>Operación no disponible</h1><p>{{ conflict }}</p><a class="action" href="{% url 'cota_cero_portal:catalogo_modelo' model.codigo %}">Volver al modelo</a>
+{% endif %}
+</div></main></div>
+{% if screen == "revision" and not published %}<script src="{% static 'cota_cero_portal/submarine_catalog_inventory.js' %}?v=F01.30.01A" defer></script>{% endif %}
+</body></html>

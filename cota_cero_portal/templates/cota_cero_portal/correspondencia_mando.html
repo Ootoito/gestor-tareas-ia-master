@@ -1,0 +1,26 @@
+{% extends "cota_cero_portal/base.html" %}
+{% block title %}Bandeja de Mando | COTA CERO{% endblock %}
+{% block panel_class %}mando-panel{% endblock %}
+{% block content %}
+<div class="mando-top"><h2>Bandeja de comunicaciones de la flota</h2><a class="button" href="{% url 'cota_cero_portal:centro_mando' %}">Volver al Centro de Mando</a></div>
+<div class="mando-actions">
+<a class="button secondary-link" href="?">Todos</a>
+<a class="button secondary-link" href="?estado=sin-leer">Sin leer</a>
+<a class="button secondary-link" href="?estado=sin-respuesta">Sin respuesta</a>
+<a class="button" href="{% url 'cota_cero_portal:comunicados_mando' %}">Comunicados enviados</a>
+</div>
+<section class="mando-card">
+<div class="fleet-table-wrap"><table class="fleet-table"><thead><tr><th>Recepción</th><th>Comandante</th><th>Tipo / Asunto</th><th>Lectura</th><th>Respuesta</th></tr></thead><tbody>
+{% for item in page %}<tr>
+<td>{{ item.recibido_en|date:"d/m/Y H:i" }}</td><td>{{ item.firma }}</td>
+<td>{{ item.get_tipo_display }} · <a class="fleet-link" href="{% url 'cota_cero_portal:mensaje_comandante' item.pk %}">{{ item.asunto }}</a></td>
+<td>{% if item.leido_en %}Leído{% else %}Sin leer{% endif %}</td><td>{% if item.respuesta %}Emitida{% else %}Pendiente{% endif %}</td>
+</tr>{% empty %}<tr><td colspan="5">No hay mensajes en esta vista.</td></tr>{% endfor %}
+</tbody></table></div>
+<div class="mando-actions">
+{% if page.has_previous %}<a class="fleet-link" href="?estado={{ estado|urlencode }}&amp;page={{ page.previous_page_number }}">Anterior</a>{% endif %}
+<span>{{ page.number }} / {{ page.paginator.num_pages }}</span>
+{% if page.has_next %}<a class="fleet-link" href="?estado={{ estado|urlencode }}&amp;page={{ page.next_page_number }}">Siguiente</a>{% endif %}
+</div>
+</section>
+{% endblock %}

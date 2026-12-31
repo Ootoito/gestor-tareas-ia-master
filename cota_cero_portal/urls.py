@@ -1,9 +1,31 @@
 from django.urls import path
-from . import gateway, views, mission_views
+from . import gateway, views, mission_views, correspondence_views, admin_views, admin_user_views, admin_operations_views, submarine_catalog_views
 
 app_name = "cota_cero_portal"
 
 urlpatterns = [
+    path("catalogo-submarinos/", submarine_catalog_views.catalogue, name="catalogo_submarinos"),
+    path("catalogo-submarinos/nuevo/", submarine_catalog_views.create_model, name="catalogo_nuevo"),
+    path("catalogo-submarinos/<str:codigo>/", submarine_catalog_views.model_detail, name="catalogo_modelo"),
+    path("catalogo-submarinos/<str:codigo>/nuevo-borrador/", submarine_catalog_views.new_revision, name="catalogo_borrador"),
+    path("catalogo-submarinos/<str:codigo>/v/<int:numero>/", submarine_catalog_views.revision_detail, name="catalogo_revision"),
+    path("catalogo-submarinos/<str:codigo>/v/<int:numero>/publicar/", submarine_catalog_views.publish, name="catalogo_publicar"),
+    path("catalogo-submarinos/<str:codigo>/v/<int:numero>/descargar/", submarine_catalog_views.download, name="catalogo_descargar"),
+    path("administracion/", admin_views.administration, {"section": "resumen"}, name="administracion"),
+    path("administracion/usuarios/", admin_views.administration, {"section": "usuarios"}, name="administracion_usuarios"),
+    path("administracion/usuarios/nuevo/", admin_user_views.create_player, name="administracion_usuario_nuevo"),
+    path("administracion/usuarios/vincular/", admin_user_views.link_player, name="administracion_usuario_vincular"),
+    path("administracion/usuarios/<int:user_id>/editar/", admin_user_views.change_player, {"operation": "editar"}, name="administracion_usuario_editar"),
+    path("administracion/usuarios/<int:user_id>/contrasena/", admin_user_views.change_player, {"operation": "contrasena"}, name="administracion_usuario_contrasena"),
+    path("administracion/usuarios/<int:user_id>/plaza/", admin_user_views.change_slot, name="administracion_usuario_plaza"),
+    path("administracion/auditoria/", admin_views.administration, {"section": "auditoria"}, name="administracion_auditoria"),
+    path("administracion/roles/<int:user_id>/almirante/", admin_operations_views.change_role, {"role": "almirante"}, name="administracion_rol_almirante"),
+    path("administracion/roles/<int:user_id>/diseno/", admin_operations_views.change_role, {"role": "diseno"}, name="administracion_rol_diseno"),
+    path("administracion/flota/<int:user_id>/editar/", admin_operations_views.change_fleet, name="administracion_flota_editar"),
+    path("administracion/instancias/<int:slot>/control/", admin_operations_views.change_motor, name="administracion_motor"),
+    path("administracion/roles/", admin_views.administration, {"section": "roles"}, name="administracion_roles"),
+    path("administracion/flota/", admin_views.administration, {"section": "flota"}, name="administracion_flota"),
+    path("administracion/instancias/", admin_views.administration, {"section": "instancias"}, name="administracion_instancias"),
     path("_interno/verificar/", gateway.verificar, name="gateway_verificar"),
     path("identidad/", gateway.identidad_jugador, name="identidad_jugador"),
     path("csrf/", gateway.csrf_jugador, name="csrf_jugador"),
@@ -14,6 +36,8 @@ urlpatterns = [
     path("misiones-asignadas/<uuid:identificador>/aceptar/", mission_views.accept_assignment, name="aceptar_mision"),
     path("misiones-asignadas/<uuid:identificador>/descargar/", mission_views.download_assignment, name="descargar_mision"),
     path("mando/", views.centro_mando, name="centro_mando"),
+    path("mando/correspondencia/", correspondence_views.inbox, name="correspondencia_mando"),
+    path("mando/correspondencia/<int:mensaje_id>/", correspondence_views.detail, name="mensaje_comandante"),
     path("mando/comunicados/", views.comunicados_mando, name="comunicados_mando"),
     path("mando/comunicados/<uuid:identificador>/", views.comunicado_mando, name="comunicado_mando"),
     path("mando/submarinos/<int:usuario_id>/", views.ficha_submarino, name="ficha_submarino"),

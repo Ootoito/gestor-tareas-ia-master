@@ -57,7 +57,7 @@ class CentroMandoTests(TestCase):
         self.assertContains(response, "Sin plaza de jugador")
         self.assertIn("no-store", response["Cache-Control"])
         self.assertIn("Cookie", response["Vary"])
-        self.assertNotContains(response, self.roles)
+        self.assertNotContains(response, reverse("cota_cero_portal:administracion_roles"))
         home = self.client.get(self.home)
         self.assertContains(home, self.mando)
         self.assertNotContains(home, "/cota-cero/juego/")
@@ -91,7 +91,7 @@ class CentroMandoTests(TestCase):
 
     def test_superusuario_mando_no_juego_automatico(self):
         self.client.force_login(self.admin)
-        self.assertContains(self.client.get(self.mando), self.roles)
+        self.assertContains(self.client.get(self.mando), reverse("cota_cero_portal:administracion_roles"))
         self.assertContains(self.client.get(self.home), self.mando)
         self.assertNotContains(self.client.get(self.home), "/cota-cero/juego/")
         self.assertFalse(RolAlmirante.objects.filter(usuario=self.admin).exists())

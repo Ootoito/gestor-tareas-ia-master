@@ -353,5 +353,23 @@ class DecisionsBridgeTests(unittest.TestCase):
             self.assertEqual(json.loads(runner.call_args.kwargs["data"]), {"user_id":4,"decisions":[reply]})
 
 
+class CorrespondenceBridgeTests(unittest.TestCase):
+    def test_ack_only_after_commit(self):
+        import json
+        from uuid import uuid4
+        key = str(uuid4())
+        rows = [{"id":key,"kind":"MESSAGE","subject":"Prueba","body":"Texto","sent_at":"2026-12-31T12:00:00+00:00"}]
+        with patch.object(m,"correspondence_exchange",side_effect=[rows,[]]) as exchange, \
+             patch.object(m,"run",return_value=Mock(stdout=json.dumps({"ack":[key]}))) as run:
+            m.deliver_correspondence({"4":{"state":"running"},"22":{"state":"stopped"}})
+            self.assertEqual(exchange.call_count,2)
+            self.assertEqual(exchange.call_args.args,("4",[key]))
+            self.assertEqual(json.loads(run.call_args.kwargs["data"]),{"user_id":4,"messages":rows})
+        with patch.object(m,"correspondence_exchange",return_value=rows) as exchange, \
+             patch.object(m,"run",side_effect=RuntimeError()):
+            m.deliver_correspondence({"4":{"state":"running"}})
+            exchange.assert_called_once_with("4",[])
+
+
 if __name__=="__main__":
     unittest.main()

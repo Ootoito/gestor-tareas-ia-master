@@ -1,0 +1,131 @@
+{% load static %}
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Administración | COTA CERO</title>
+<link rel="stylesheet" href="{% static 'cota_cero_portal/admin_area.css' %}?v=F01.30.01">
+</head>
+<body>
+<a class="skip" href="#contenido">Saltar al contenido</a>
+<div class="shell">
+<aside class="sidebar">
+  <header class="brand"><span>TaskPilot AI</span><strong>COTA CERO</strong><small>Administración</small></header>
+  <nav aria-label="Administración">
+  {% for key, label, route in sections %}
+    {% with full_route="cota_cero_portal:"|add:route %}
+    <a href="{% url full_route %}" {% if section == key %}aria-current="page"{% endif %}>{{ label }}</a>
+    {% endwith %}
+  {% endfor %}
+  <a href="{% url 'cota_cero_portal:catalogo_submarinos' %}">Catálogo de submarinos</a>
+  </nav>
+  <div class="side-bottom">
+    <a href="{% url 'cota_cero_portal:centro_mando' %}">Centro de Mando</a>
+    <a href="{% url 'cota_cero_portal:home' %}">Volver al portal</a>
+    <form action="{% url 'cota_cero_portal:logout' %}" method="post">{% csrf_token %}<button type="submit">Cerrar sesión</button></form>
+  </div>
+</aside>
+<main id="contenido">
+<header class="topbar"><span>Administración / {% for key,label,route in sections %}{% if key == section %}{{ label }}{% endif %}{% endfor %}</span><div>{{ request.user.get_username }} <small>Administrador técnico</small></div></header>
+<div class="content">
+{% if messages %}<div class="feedback" role="status">{% for message in messages %}<p>{{ message }}</p>{% endfor %}</div>{% endif %}
+{% if admin_form %}
+<h1>{{ form_title }}</h1>
+{% if target_user %}<p class="target">Usuario: <strong>{{ target_user.get_username }}</strong></p>{% endif %}
+<p class="muted">{{ explanation }}</p>
+<form class="admin-form" method="post">
+{% csrf_token %}
+{{ admin_form.non_field_errors }}
+{% for field in admin_form %}
+  {% if field.is_hidden %}{{ field }}{{ field.errors }}
+  {% else %}
+    <div class="field{% if field.field.widget.input_type == 'checkbox' %} check-field{% endif %}">
+    {% if field.field.widget.input_type == 'checkbox' %}
+      <label>{{ field }} {{ field.label }}</label>
+    {% else %}
+      {{ field.label_tag }}{{ field }}
+    {% endif %}
+    {% if field.help_text %}<div class="help">{{ field.help_text|safe }}</div>{% endif %}
+    {{ field.errors }}
+    </div>
+  {% endif %}
+{% endfor %}
+<div class="toolbar"><button class="primary" type="submit">Guardar cambios</button><a class="action" href="{% if section == 'roles' %}{% url 'cota_cero_portal:administracion_roles' %}{% elif section == 'flota' %}{% url 'cota_cero_portal:administracion_flota' %}{% elif section == 'instancias' %}{% url 'cota_cero_portal:administracion_instancias' %}{% else %}{% url 'cota_cero_portal:administracion_usuarios' %}{% endif %}">Cancelar</a></div>
+</form>
+{% elif section == "resumen" %}
+<h1>Panel de administración</h1>
+<p class="muted">Supervisión de accesos, flota e instancias de COTA CERO.</p>
+<div class="cards">
+  <article class="card"><span>Plazas asignadas</span><strong>{{ metrics.assigned }} / {{ metrics.capacity }}</strong><small>{{ metrics.authorized }} con cuenta activa</small></article>
+  <article class="card"><span>Motores solicitados</span><strong>{{ metrics.requested }}</strong><small>{{ metrics.running }} observados en ejecución · {{ metrics.unknown }} sin datos recientes</small></article>
+  <article class="card"><span>Almirantes habilitados</span><strong>{{ metrics.admirals }}</strong><small>Roles explícitos activos</small></article>
+  <article class="card"><span>Registro de flota</span><strong>{{ metrics.fleet }}</strong><small>Identidades declaradas</small></article>
+</div>
+<h2>Estado de las plazas</h2>
+{% include "cota_cero_portal/administracion_instancias_tabla.html" %}
+<p class="muted">La observación procede del gestor de instancias. Los estados ausentes o caducados no indican que el motor esté detenido.</p>
+{% elif section == "instancias" %}
+<h1>Instancias</h1>
+<p class="muted">Estado solicitado y observado de las plazas. Las acciones registran solicitudes al gestor; no ejecutan el motor directamente.</p>
+{% include "cota_cero_portal/administracion_instancias_tabla.html" %}
+<p class="muted">Los estados ausentes o caducados se muestran como Sin datos recientes.</p>
+
+{% elif section == "usuarios" %}
+<h1>Usuarios y plazas</h1>
+<p class="muted">Gestiona las cuentas de COTA CERO, su autorización y las cinco plazas de jugador.</p>
+<div class="toolbar">
+<a class="primary" href="{% url 'cota_cero_portal:administracion_usuario_nuevo' %}">+ Nueva cuenta</a>
+<a class="action" href="{% url 'cota_cero_portal:administracion_usuario_vincular' %}">Vincular cuenta existente</a>
+</div>
+<form method="get" class="search-form"><label for="buscar">Buscar usuario</label><div class="toolbar"><input id="buscar" name="q" value="{{ search }}" maxlength="150" placeholder="Nombre de usuario"><button class="action" type="submit">Buscar</button>{% if search %}<a href="{% url 'cota_cero_portal:administracion_usuarios' %}">Limpiar</a>{% endif %}</div></form>
+<div class="table-wrap"><table><thead><tr><th>Usuario</th><th>Cuenta</th><th>Plaza</th><th>Rol de Almirante</th><th>Acciones</th></tr></thead><tbody>
+{% for user in page %}<tr><td><strong>{{ user.get_username }}</strong><small class="account-kind">{% if user.cc_editable %}Exclusiva COTA CERO{% else %}Compartida o protegida{% endif %}</small></td><td>{% if user.is_active %}<span class="positive">Activa</span>{% else %}Desactivada{% endif %}</td><td>{{ user.plaza_cota_cero.numero|default:"—" }}</td><td>{% if user.rol_almirante_cota_cero.activo and user.is_active %}Habilitado{% else %}—{% endif %}</td><td><div class="row-actions">
+<a href="{% url 'cota_cero_portal:administracion_usuario_plaza' user.pk %}">Plaza</a>
+{% if user.registro_submarino_cota_cero or user.is_active and user.plaza_cota_cero.numero %}<a href="{% url 'cota_cero_portal:administracion_flota_editar' user.pk %}">Flota</a>{% endif %}
+{% if user.cc_editable %}<a href="{% url 'cota_cero_portal:administracion_usuario_editar' user.pk %}">Editar</a><a href="{% url 'cota_cero_portal:administracion_usuario_contrasena' user.pk %}">Contraseña</a>{% endif %}
+</div></td></tr>
+{% empty %}<tr><td colspan="5">No hay cuentas vinculadas que coincidan.</td></tr>{% endfor %}
+</tbody></table></div>
+{% include "cota_cero_portal/administracion_paginacion.html" %}
+<p class="muted table-note">Las cuentas compartidas o protegidas solo permiten cambiar la plaza. Los cambios globales se realizan por la administración de TaskPilot AI.</p>
+{% elif section == "roles" %}
+<h1>Roles y permisos</h1>
+<p class="muted">Permisos de COTA CERO independientes de la plaza y de la administración técnica. Vincula primero la cuenta si no aparece.</p>
+<div class="table-wrap"><table><thead><tr><th>Usuario</th><th>Almirante explícito</th><th>Diseño de submarinos</th><th>Cuenta</th><th>Acciones</th></tr></thead><tbody>
+{% for user in page %}<tr><td>{{ user.get_username }}</td><td>{% if user.rol_almirante_cota_cero.activo %}Habilitado{% else %}—{% endif %}</td><td>{% if user.cuenta_cota_cero.diseno_submarinos %}Habilitado{% else %}—{% endif %}</td><td>{% if user.is_active %}Activa{% else %}Desactivada{% endif %}</td><td><div class="row-actions"><a href="{% url 'cota_cero_portal:administracion_rol_almirante' user.pk %}">Almirante</a><a href="{% url 'cota_cero_portal:administracion_rol_diseno' user.pk %}">Diseño</a></div></td></tr>
+{% empty %}<tr><td colspan="5">No hay cuentas vinculadas.</td></tr>{% endfor %}
+</tbody></table></div>
+{% include "cota_cero_portal/administracion_paginacion.html" %}
+<p class="muted table-note">El permiso de diseño permite acceder al editor y publicar versiones del catálogo; no concede acceso a este panel. Los permisos explícitos no habilitan cuentas desactivadas.</p>
+<a class="action" href="{% url 'cota_cero_portal:administracion_usuario_vincular' %}">Vincular cuenta existente</a>
+{% elif section == "flota" %}
+<h1>Registro de flota</h1>
+<p class="muted">Identidades declaradas por administración; no representan el estado de una partida ni un catálogo de modelos.</p>
+<div class="table-wrap"><table><thead><tr><th>Numeral</th><th>Modelo declarado</th><th>Comandante</th><th>Cuenta</th><th>Acción</th></tr></thead><tbody>
+{% for row in page %}<tr><td>{{ row.numeral }}</td><td>{{ row.modelo }}</td><td>{{ row.usuario.get_username }}</td><td>{% if row.usuario.is_active %}Activa{% else %}Desactivada{% endif %}</td><td><a href="{% url 'cota_cero_portal:administracion_flota_editar' row.usuario_id %}">Editar</a></td></tr>
+{% empty %}<tr><td colspan="5">No hay submarinos registrados.</td></tr>{% endfor %}
+</tbody></table></div>
+{% include "cota_cero_portal/administracion_paginacion.html" %}
+<a class="action" href="{% url 'cota_cero_portal:administracion_usuarios' %}">Registrar desde Usuarios y plazas</a>
+{% elif section == "auditoria" %}
+<h1>Auditoría administrativa</h1>
+<p class="muted">Operaciones confirmadas en este panel desde ADM.01.03. No incluye cambios anteriores, del administrador Django, ni acciones ejecutadas por el gestor del servidor.</p>
+<form class="search-form" method="get">
+ <div class="toolbar">
+ <div><label for="buscar">Actor o usuario</label><input id="buscar" name="q" maxlength="150" value="{{ search }}"></div>
+ <div><label for="accion">Acción</label><select id="accion" name="accion"><option value="">Todas</option>{% for key,label in audit_actions %}<option value="{{ key }}" {% if selected_action == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+ <button class="action" type="submit">Filtrar</button><a href="{% url 'cota_cero_portal:administracion_auditoria' %}">Limpiar</a>
+ </div>
+</form>
+<div class="table-wrap"><table><thead><tr><th>Fecha (portal)</th><th>Administrador</th><th>Usuario</th><th>Acción</th><th>Detalle</th></tr></thead><tbody>
+{% for row in page %}<tr><td>{{ row.fecha|date:"d/m/Y H:i:s" }}</td><td>{{ row.actor_nombre }} <small>#{{ row.actor_id_original }}</small></td><td>{{ row.usuario_nombre }} <small>#{{ row.usuario_id_original }}</small></td><td>{{ row.action_label }}</td><td>{{ row.detalle }}</td></tr>
+{% empty %}<tr><td colspan="5">No hay operaciones registradas que coincidan.</td></tr>{% endfor %}
+</tbody></table></div>
+{% include "cota_cero_portal/administracion_paginacion.html" %}
+{% endif %}
+</div>
+</main>
+</div>
+</body>
+</html>

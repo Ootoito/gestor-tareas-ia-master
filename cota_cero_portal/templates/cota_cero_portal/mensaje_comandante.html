@@ -1,0 +1,26 @@
+{% extends "cota_cero_portal/base.html" %}
+{% block title %}Mensaje de comandante | COTA CERO{% endblock %}
+{% block panel_class %}mando-panel{% endblock %}
+{% block content %}
+<div class="mando-top"><h2>{{ mensaje.asunto }}</h2><a class="button" href="{% url 'cota_cero_portal:correspondencia_mando' %}">Volver a la bandeja</a></div>
+<div class="bulletin-grid">
+<section class="mando-card"><h3>{{ mensaje.get_tipo_display }} recibido</h3>
+<p>Comandante: <strong>{{ mensaje.firma }}</strong></p>
+<p>Envío (reloj simulado): {{ mensaje.enviado_simulado_en|date:"d/m/Y H:i:s T" }}</p>
+<p>Recepción en Mando: {{ mensaje.recibido_en|date:"d/m/Y H:i:s T" }}</p>
+<div>{{ mensaje.texto|linebreaks }}</div>
+{% if not mensaje.leido_en %}<form method="post">{% csrf_token %}<button name="accion" value="leer">Marcar como leído</button></form>{% else %}<p class="muted">Leído · {{ mensaje.leido_en|date:"d/m/Y H:i" }}</p>{% endif %}
+</section>
+<section class="mando-card"><h3>Respuesta al comandante</h3>
+{% if mensaje.respuesta %}
+<p class="mando-state">Respuesta emitida</p><p>{{ mensaje.respuesta.asunto }}</p><div>{{ mensaje.respuesta.texto|linebreaks }}</div>
+<a class="button" href="{% url 'cota_cero_portal:comunicado_mando' mensaje.respuesta_id %}">Consultar entrega y lectura</a>
+{% elif mensaje.usuario %}
+<form method="post" class="bulletin-form">{% csrf_token %}{{ form.non_field_errors }}
+<div>{{ form.prioridad.label_tag }}{{ form.prioridad }}{{ form.prioridad.errors }}</div>
+<div>{{ form.texto.label_tag }}{{ form.texto }}{{ form.texto.errors }}</div>
+<p class="muted">Se enviará únicamente al comandante remitente y llegará cuando su juego disponga de enlace.</p>
+<button name="accion" value="responder">Enviar respuesta</button></form>
+{% else %}<p>El comandante ya no existe.</p>{% endif %}
+</section></div>
+{% endblock %}

@@ -42,6 +42,7 @@ class ControlMotor(models.Model):
     ejecutar = models.BooleanField(default=True)
     reinicio_token = models.UUIDField(null=True, blank=True, editable=False)
     solicitado_en = models.DateTimeField(auto_now=True)
+    revision_solicitud = models.PositiveBigIntegerField(default=0, editable=False)
     solicitado_por = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
         related_name="+", editable=False,
@@ -205,3 +206,88 @@ class RespuestaMisionMando(models.Model):
     texto = models.TextField()
     solicitud = models.UUIDField(unique=True)
     recibida_en = models.DateTimeField(auto_now_add=True)
+
+
+class MensajeComandante(models.Model):
+    """Only explicitly addressed fictional transmissions received by Mando."""
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+                               null=True, related_name="mensajes_al_mando_cota_cero")
+    firma = models.CharField(max_length=150)
+    solicitud = models.UUIDField()
+    tipo = models.CharField(max_length=7, choices=[("MESSAGE", "Mensaje"), ("REPORT", "Informe")])
+    asunto = models.CharField(max_length=120)
+    texto = models.TextField(max_length=4000)
+    enviado_simulado_en = models.DateTimeField()
+    recibido_en = models.DateTimeField(auto_now_add=True)
+    leido_en = models.DateTimeField(null=True, blank=True)
+    respuesta = models.OneToOneField(ComunicadoMando, on_delete=models.PROTECT,
+                                    null=True, blank=True, related_name="mensaje_origen")
+
+    class Meta:
+        ordering = ["-recibido_en", "-pk"]
+        constraints = [models.UniqueConstraint(fields=["usuario", "solicitud"],
+                                               name="cc_mensaje_comandante_unico")]
+
+
+class CuentaCotaCero(models.Model):
+    """Roster entry; only accounts created exclusively here are managed here."""
+
+    usuario = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+        related_name="cuenta_cota_cero",
+    )
+    exclusiva = models.BooleanField(default=False, editable=False)
+    diseno_submarinos = models.BooleanField(default=False)
+    creada_en = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return str(self.usuario)
+
+
+class AuditoriaAdministracion(models.Model):
+    """Historial de operaciones confirmadas del panel propio, sin credenciales."""
+    fecha = models.DateTimeField(auto_now_add=True, db_index=True)
+    actor_id_original = models.PositiveBigIntegerField()
+    actor_nombre = models.CharField(max_length=150)
+    usuario_id_original = models.PositiveBigIntegerField()
+    usuario_nombre = models.CharField(max_length=150)
+    accion = models.CharField(max_length=40, db_index=True)
+    detalle = models.CharField(max_length=500)
+
+    class Meta:
+        ordering = ["-pk"]
+
+
+class ModeloSubmarino(models.Model):
+    """Stable catalogue identity; not the registry of commanders' submarines."""
+    codigo = models.CharField(max_length=24, unique=True, validators=[
+        RegexValidator(r"\A[A-Z0-9][A-Z0-9-]{0,23}\Z", "Usa letras mayúsculas, números y guiones."),
+    ])
+    familia = models.CharField(max_length=3, choices=[
+        ("DE", "Diésel-eléctrico"), ("AIP", "Diésel-eléctrico / AIP"), ("NUC", "Nuclear"),
+    ])
+    creado_en = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["codigo"]
+
+
+class RevisionSubmarino(models.Model):
+    """A numbered design draft, frozen once published by catalogue workflow."""
+    modelo = models.ForeignKey(ModeloSubmarino, on_delete=models.PROTECT, related_name="versiones")
+    numero = models.PositiveIntegerField()
+    edicion = models.PositiveIntegerField(default=1)
+    nombre = models.CharField(max_length=80)
+    descripcion = models.TextField(blank=True, max_length=1000)
+    parametros = models.JSONField()
+    actualizado_en = models.DateTimeField(auto_now=True)
+    actualizado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+                                        null=True, blank=True, related_name="+")
+    publicada_en = models.DateTimeField(null=True, blank=True)
+    publicada_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+                                      null=True, blank=True, related_name="+")
+    class Meta:
+        ordering = ["-numero"]
+        constraints = [
+            models.UniqueConstraint(fields=["modelo", "numero"], name="cc_modelo_version_unica"),
+        ]

@@ -31,6 +31,7 @@
       <p class="mando-state">Centro de Mando operativo</p>
       <p class="muted">Consulta la flota y envía comunicados de juego.</p>
       <a class="button" href="{% url 'cota_cero_portal:comunicados_mando' %}">Comunicaciones de Mando</a>
+    <p><a class="button" href="{% url 'cota_cero_portal:correspondencia_mando' %}">Bandeja de la flota{% if correspondencia_sin_leer %} ({{ correspondencia_sin_leer }} sin leer){% endif %}</a></p>
     <p><a class="button" href="{% url 'cota_cero_portal:misiones_mando' %}">Asignar misiones</a></p>
     </section>
   </div>
@@ -67,8 +68,8 @@
   </section>
   <div class="mando-actions">
     {% if administrador_tecnico %}
-      <a class="button" href="{% url 'admin:cota_cero_portal_rolalmirante_changelist' %}">Gestionar roles de Almirante</a>
-      <a class="button" href="{% url 'admin:cota_cero_portal_registrosubmarino_changelist' %}">Gestionar registro de flota</a>
+      <a class="button" href="{% url 'cota_cero_portal:administracion_roles' %}">Gestionar roles de Almirante</a>
+      <a class="button" href="{% url 'cota_cero_portal:administracion_flota' %}">Gestionar registro de flota</a>
     {% endif %}
     <form method="post" action="{% url 'cota_cero_portal:logout' %}">
       {% csrf_token %}

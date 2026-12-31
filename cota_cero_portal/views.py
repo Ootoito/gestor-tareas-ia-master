@@ -9,12 +9,12 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe, require_http_methods
 from django.views.decorators.vary import vary_on_cookie
 
-from .services import plaza_autorizada, mando_autorizado, es_administrador_tecnico
+from .services import plaza_autorizada, mando_autorizado, es_administrador_tecnico, diseno_submarinos_autorizado
 from .motor_control import motor_deseado
 from .fleet import fleet_rows
 from .forms_mando import ComunicadoForm
 from .command_bulletins import send_bulletin
-from .models import ComunicadoMando
+from .models import ComunicadoMando, MensajeComandante
 from django.core.paginator import Paginator
 from django.views.decorators.csrf import csrf_protect
 from uuid import uuid4
@@ -43,13 +43,15 @@ class SalirCotaCero(LogoutView):
 def home(request):
     plaza = plaza_autorizada(request.user)
     mando = mando_autorizado(request.user)
+    diseno = diseno_submarinos_autorizado(request.user)
     return render(request, "cota_cero_portal/home.html", {
         "plaza": plaza,
         "mando": mando,
+        "diseno": diseno,
         "administrador_tecnico": es_administrador_tecnico(request.user),
         "motor_deseado": motor_deseado(request.user.pk) if plaza else False,
         "online_enabled": os.environ.get("COTA_CERO_ONLINE_ENABLED") == "1",
-    }, status=200 if plaza or mando else 403)
+    }, status=200 if plaza or mando or diseno else 403)
 
 
 @never_cache
@@ -62,6 +64,7 @@ def centro_mando(request):
     rows = fleet_rows()
     return render(request, "cota_cero_portal/centro_mando.html", {
         "flota": rows,
+        "correspondencia_sin_leer": MensajeComandante.objects.filter(leido_en__isnull=True).count(),
         "motores_activos": sum(row["state"] == "running" for row in rows),
         "administrador_tecnico": es_administrador_tecnico(request.user),
         "plaza": plaza_autorizada(request.user),

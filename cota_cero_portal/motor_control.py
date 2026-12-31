@@ -40,6 +40,8 @@ def solicitar_motor(*, plaza_numero, usuario_id, accion, administrador):
     control.ejecutar = accion != "stop"
     control.reinicio_token = uuid.uuid4() if accion == "restart" else None
     control.solicitado_por = administrador
+    # Never use the wall clock as a concurrency token.
+    control.revision_solicitud += 1
     control.save()
     return control
 
