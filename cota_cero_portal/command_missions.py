@@ -113,8 +113,8 @@ def assign(*, actor, identifier, raw, recipients, all_players):
             and not MisionMando.objects.filter(pk=identifier).exists()):
         raise ValueError("La solicitud ya fue utilizada.")
     briefing = json.loads(document)["briefing"].replace("\r\n", "\n").replace("\r", "\n")
-    intro = ("Nueva misión ficticia del Centro de Mando. Consulta Misiones asignadas "
-             "en el portal de COTA CERO. Puedes aceptarla y descargar el JSON. "
+    intro = ("Nueva misión ficticia del Centro de Mando. Lee el comunicado y acepta o rechaza "
+             "desde Comunicaciones. La respuesta se transmitirá cuando haya enlace. "
              "La partida actual no se modifica hasta que decidas iniciar la misión.\n\n"
              "BRIEFING\n")
     room = 4000 - len(intro)
@@ -142,7 +142,9 @@ def accept(*, actor, identifier):
         usuario=actor, comunicado_id=identifier, comunicado__mision_mando__validacion="VALID").first()
     if row is None:
         raise LookupError
-    accepted, created = AceptacionMisionMando.objects.get_or_create(destino=row)
+    accepted = AceptacionMisionMando.objects.filter(destino=row).first()
+    if accepted is None:
+        raise ValueError("Responde desde Comunicaciones del juego.")
     if accepted.iniciada_en is None:
         accepted.solicitada_en = timezone.now()
         accepted.save(update_fields=["solicitada_en"])

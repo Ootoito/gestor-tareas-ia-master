@@ -7,7 +7,7 @@
 <section class="mando-card"><h3>Briefing</h3><div>{{ mission.briefing|linebreaks }}</div></section>
 <section class="mando-card"><h3>Estado por comandante</h3>
 <div class="fleet-table-wrap"><table class="fleet-table"><thead><tr><th>Comandante</th><th>Comunicado</th><th>Aceptación</th><th>Inicio confirmado</th></tr></thead><tbody>
-{% for row in recipients %}<tr><td>{{ row.usuario.get_username }}</td><td>{% if mission.validacion == "VALID" or row.recibido_en %}{{ row.estado }}{% else %}No distribuido{% endif %}</td><td>{% if row.aceptacion_mision %}Aceptada · {{ row.aceptacion_mision.aceptada_en|date:"d/m/Y H:i" }}{% else %}Pendiente{% endif %}</td><td>{% if row.aceptacion_mision.iniciada_en %}Iniciada · {{ row.aceptacion_mision.iniciada_en|date:"d/m/Y H:i" }}{% else %}Sin inicio confirmado{% endif %}</td></tr>{% endfor %}
+{% for row in recipients %}<tr><td>{{ row.usuario.get_username }}</td><td>{% if mission.validacion == "VALID" or row.recibido_en %}{{ row.estado }}{% else %}No distribuido{% endif %}</td><td>{% if row.aceptacion_mision %}Aceptada · {{ row.aceptacion_mision.aceptada_en|date:"d/m/Y H:i" }}{% elif row.respuesta_mision %}Rechazada{% else %}Pendiente{% endif %}{% if row.respuesta_mision %}<div>{{ row.respuesta_mision.texto|linebreaks }}</div><p>{{ row.respuesta_mision.recibida_en|date:"d/m/Y H:i" }}</p>{% endif %}</td><td>{% if row.aceptacion_mision.iniciada_en %}Iniciada · {{ row.aceptacion_mision.iniciada_en|date:"d/m/Y H:i" }}{% else %}Sin inicio confirmado{% endif %}</td></tr>{% endfor %}
 </tbody></table></div>
 <p class="muted">El inicio confirmado es histórico. Las observaciones en curso caducan a los 120 segundos; una ausencia de datos no implica abandono ni fracaso.</p>
 </section>

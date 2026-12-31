@@ -3,13 +3,14 @@
 {% block panel_class %}mando-panel{% endblock %}
 {% block content %}
 <div class="mando-top"><h2>Misiones asignadas</h2><a class="button" href="{% url 'cota_cero_portal:home' %}">Volver al portal</a></div>
-<p>Aceptar no cambia tu partida. Entra al juego y selecciona la misión con la etiqueta [Mando] en la estación de Misiones. El gestor puede tardar varios ciclos en incorporarla; se presentan hasta cuatro aceptadas sin iniciar, priorizando las solicitadas recientemente. La descarga es opcional; iniciar una copia personal no acredita la asignación.</p>
+<p>Responde al comunicado desde Comunicaciones del juego. Aceptar no cambia tu partida. Tras confirmarse la respuesta, selecciona la misión con la etiqueta [Mando] en la estación de Misiones. El gestor puede tardar varios ciclos en incorporarla; se presentan hasta cuatro aceptadas sin iniciar, priorizando las solicitadas recientemente. La descarga es opcional; iniciar una copia personal no acredita la asignación.</p>
 {% for row in page %}<section class="mando-card">
 <h3>{{ row.comunicado.mision_mando.titulo }}</h3>
 <div>{{ row.comunicado.mision_mando.briefing|linebreaks }}</div>
 <p class="muted">Centro de Mando · {{ row.comunicado.creado_en|date:"d/m/Y H:i" }}</p>
 {% if row.aceptacion_mision %}<p class="mando-state">{% if row.aceptacion_mision.iniciada_en %}Inicio confirmado{% else %}Aceptada · pendiente de inicio{% endif %}</p><a class="button" href="{% url 'cota_cero_portal:descargar_mision' row.comunicado_id %}">Descargar JSON</a>{% if not row.aceptacion_mision.iniciada_en %}<form method="post" action="{% url 'cota_cero_portal:aceptar_mision' row.comunicado_id %}">{% csrf_token %}<button type="submit">Preparar en el juego</button></form>{% endif %}
-{% else %}<form method="post" action="{% url 'cota_cero_portal:aceptar_mision' row.comunicado_id %}">{% csrf_token %}<button type="submit">Aceptar misión</button></form>{% endif %}
+{% elif row.respuesta_mision %}<p class="mando-state">Rechazada</p>{% else %}<p>Pendiente de respuesta desde Comunicaciones del juego.</p>{% endif %}
+{% if row.respuesta_mision %}<p>{{ row.respuesta_mision.get_decision_display }} · {{ row.respuesta_mision.recibida_en|date:"d/m/Y H:i" }}</p><div>{{ row.respuesta_mision.texto|linebreaks }}</div>{% endif %}
 {% for attempt in row.attempts %}{% if attempt.datos.assessment %}<p>{{ attempt.get_estado_display }} · {{ attempt.observada_en|date:"d/m/Y H:i" }} <a href="{% url 'cota_cero_portal:informe_mando' attempt.pk %}">Descargar informe TXT</a></p>{% endif %}{% endfor %}
 </section>{% empty %}<p>No tienes misiones asignadas.</p>{% endfor %}
 {% include "cota_cero_portal/paginacion_mando.html" %}

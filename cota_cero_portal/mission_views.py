@@ -131,6 +131,8 @@ def accept_assignment(request, identificador):
         return denied(request)
     except LookupError:
         raise Http404
+    except ValueError:
+        return HttpResponse("Responde desde Comunicaciones del juego.", status=409)
     return redirect("cota_cero_portal:misiones_asignadas")
 
 

@@ -6,7 +6,8 @@ from datetime import timedelta
 from uuid import uuid4
 import json
 from .test_command_missions import draft
-from cota_cero_portal.command_missions import assign, accept
+from cota_cero_portal.command_missions import assign
+from cota_cero_portal.mission_decisions import apply_decisions
 from cota_cero_portal.models import PlazaJugador, RolAlmirante, SeguimientoMisionMando
 from cota_cero_portal.mission_tracking import apply_tracking
 
@@ -24,7 +25,7 @@ class TrackingTests(TestCase):
                         recipients=[self.a.pk], all_players=False)
         self.m.validacion = "VALID"
         self.m.save()
-        accept(actor=self.a, identifier=self.m.pk)
+        apply_decisions(self.a.pk, [{"id":str(self.m.pk),"decision":"ACCEPT","body":"Acepto","request_id":str(uuid4())}])
         self.row = dict(id=str(self.m.pk), digest=self.m.huella, session_id="a"*32,
             start_session_id="a"*32, paused=False, state="ACTIVE", elapsed_seconds=2,
             time_limit_seconds=3600, remaining_seconds=3598, required_total=1,

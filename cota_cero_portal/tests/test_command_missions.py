@@ -9,6 +9,7 @@ from cota_cero_portal.models import (PlazaJugador, RolAlmirante, MisionMando,
 from cota_cero_portal.command_missions import inspect_file, assign, MAX_BYTES
 from cota_cero_portal.mission_bridge import jobs, apply_result
 from cota_cero_portal.command_bulletins import pending_batches
+from cota_cero_portal.mission_decisions import apply_decisions, decision_jobs
 
 
 def draft():
@@ -86,7 +87,10 @@ class AssignmentsTests(TestCase):
         self.assertContains(self.client.get(reverse("cota_cero_portal:misiones_asignadas")), "Observación")
         self.assertEqual(self.client.get(self.route("descargar_mision")).status_code, 404)
         self.assertEqual(self.client.get(self.route("aceptar_mision")).status_code, 405)
-        self.assertEqual(self.client.post(self.route("aceptar_mision")).status_code, 302)
+        self.assertEqual(self.client.post(self.route("aceptar_mision")).status_code, 409)
+        reply = {"id": str(self.id), "decision": "ACCEPT", "body": "Acepto", "request_id": str(uuid4())}
+        apply_decisions(self.a.pk, [reply])
+        apply_decisions(self.a.pk, [reply])
         self.assertEqual(self.client.post(self.route("aceptar_mision")).status_code, 302)
         self.assertEqual(AceptacionMisionMando.objects.count(), 1)
         offer = jobs()[str(self.a.pk)][0]
@@ -177,7 +181,55 @@ class AssignmentsTests(TestCase):
         receipt.update(state="VALID",session_id=None)
         apply_result(self.a.pk,receipt)
         self.client.force_login(self.a)
-        self.assertEqual(self.client.post(self.route("aceptar_mision")).status_code,302)
+        self.assertEqual(self.client.post(self.route("aceptar_mision")).status_code,409)
+        reply = {"id": str(self.id), "decision": "ACCEPT", "body": "Acepto", "request_id": str(uuid4())}
+        apply_decisions(self.a.pk,[reply])
         self.assertEqual(len(jobs()[str(self.a.pk)]),1)
         self.assertFalse(jobs()[str(self.b.pk)])
         self.assertFalse(AceptacionMisionMando.objects.get().iniciada_en)
+
+    def test_rejection_and_isolation(self):
+        self.assertEqual(self.submit().status_code,302)
+        row=jobs()[str(self.a.pk)][0]
+        apply_result(self.a.pk,{**{k:row[k] for k in ("id","digest","operation")},
+                               "state":"VALID","session_id":None})
+        reply={"id":str(self.id),"decision":"REJECT","body":"No disponible <test>","request_id":str(uuid4())}
+        with self.assertRaises(ValueError):
+            apply_decisions(self.b.pk,[reply])
+        self.assertEqual(decision_jobs()[str(self.a.pk)][0]["state"],"PENDING")
+        apply_decisions(self.a.pk,[reply])
+        apply_decisions(self.a.pk,[reply])
+        with self.assertRaises(ValueError):
+            apply_decisions(self.a.pk,[{**reply,"decision":"ACCEPT"}])
+        self.assertEqual(decision_jobs()[str(self.a.pk)][0]["state"],"REJECTED")
+        self.assertFalse(jobs()[str(self.a.pk)])
+        self.assertContains(self.client.get(self.route("mision_mando")), "Rechazada")
+        self.assertContains(self.client.get(self.route("mision_mando")), "&lt;test&gt;")
+        self.client.force_login(self.a)
+        self.assertEqual(self.client.post(self.route("aceptar_mision")).status_code,409)
+        self.assertEqual(self.client.get(self.route("descargar_mision")).status_code,404)
+
+    def test_decision_cli_and_legacy_acceptance(self):
+        from io import StringIO
+        from unittest.mock import patch
+        from django.core.management import call_command
+        self.assertEqual(self.submit(todos="on",destinatarios=[]).status_code,302)
+        row=jobs()[str(self.a.pk)][0]
+        apply_result(self.a.pk,{**{k:row[k] for k in ("id","digest","operation")},
+                               "state":"VALID","session_id":None})
+        target=DestinatarioComunicado.objects.get(usuario=self.b,comunicado_id=self.id)
+        AceptacionMisionMando.objects.create(destino=target) # pre-0009 acceptance
+        stdout=StringIO()
+        call_command("cota_cero_misiones_mando","--decisiones",stdout=stdout)
+        batch=json.loads(stdout.getvalue())
+        self.assertEqual(batch[str(self.b.pk)],[{"id":str(self.id),"state":"ACCEPTED"}])
+        self.assertEqual(batch[str(self.a.pk)],[{"id":str(self.id),"state":"PENDING"}])
+        reply={"id":str(self.id),"decision":"ACCEPT","body":"Acepto","request_id":str(uuid4())}
+        body=json.dumps({"user_id":self.a.pk,"decisions":[reply]})
+        for _ in range(2):
+            stdout=StringIO()
+            with patch("sys.stdin",StringIO(body)):
+                call_command("cota_cero_misiones_mando","--respuesta",stdout=stdout)
+            self.assertEqual(json.loads(stdout.getvalue()),{"ack":[str(self.id)]})
+        self.assertEqual(AceptacionMisionMando.objects.count(),2)
+        self.assertEqual(decision_jobs()[str(self.a.pk)],[{"id":str(self.id),"state":"ACCEPTED"}])

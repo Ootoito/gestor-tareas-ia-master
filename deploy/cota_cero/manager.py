@@ -669,6 +669,49 @@ def deliver_tracking(observed):
             print(f"Jugador {uid}: seguimiento pendiente ({error_code(exc)})", flush=True)
 
 
+def decision_exchange(uid, assignments):
+    require(valid_id(uid), "Identidad de respuestas invalida.")
+    secret = credential(uid)
+    proof = hmac.new(secret.encode("ascii"), b"COTA-CERO:MANDO:V1",
+                     hashlib.sha256).hexdigest()
+    conn = UnixHTTPConnection(f"/run/cota-cero-{uid}/uvicorn.sock")
+    try:
+        conn.request("POST", "/api/_mando/decisiones",
+                     body=json.dumps({"assignments": assignments}).encode("ascii"),
+                     headers={"Content-Type": "application/json", "X-Cota-User-Id": uid,
+                              "X-Cota-Instance-Secret": secret, "X-Cota-Mando-Proof": proof})
+        response = conn.getresponse()
+        require(response.status == 200, "Respuestas no disponibles.")
+        raw = response.read(1500001)
+        require(len(raw) <= 1500000, "Lote excesivo.")
+        result = json.loads(raw)
+        require(type(result) is dict and set(result) == {"decisions"}
+                and type(result["decisions"]) is list and len(result["decisions"]) <= 100,
+                "Respuestas invalidas.")
+        return result["decisions"]
+    finally:
+        conn.close()
+
+
+def deliver_decisions(observed):
+    if not any(state.get("state") == "running" for state in observed.values()):
+        return
+    batches = json.loads(run(*MISSION_COMMAND, "--decisiones", capture=True).stdout)
+    require(type(batches) is dict, "Plan de respuestas invalido.")
+    for uid, state in observed.items():
+        if state.get("state") != "running" or uid not in batches:
+            continue
+        try:
+            rows = decision_exchange(uid, batches[uid])
+            if rows:
+                result = run(*MISSION_COMMAND, "--respuesta", capture=True,
+                             data=json.dumps({"user_id": int(uid), "decisions": rows}, ensure_ascii=False))
+                require(json.loads(result.stdout)["ack"] == [row["id"] for row in rows],
+                        "Acuse de respuestas invalido.")
+        except Exception as exc:
+            print(f"Jugador {uid}: respuestas pendientes ({error_code(exc)})", flush=True)
+
+
 def private_dir(path, mode):
     st = safe_dir(path)
     require(st.st_uid == st.st_gid == 0 and stat.S_IMODE(st.st_mode) == mode,
@@ -708,6 +751,10 @@ def main():
         report = {"schema_version": 1, "generated_at": datetime.now(timezone.utc).isoformat(),
                   "instances": observed}
         atomic_write(RUNTIME / "status.json", json.dumps(report).encode(), 0o644)
+        try:
+            deliver_decisions(observed)
+        except Exception as exc:
+            print(f"Respuestas pendientes ({error_code(exc)})", flush=True)
         try:
             deliver_missions(observed)
         except Exception as exc:

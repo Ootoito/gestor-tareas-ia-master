@@ -338,5 +338,20 @@ class TrackingBridgeTests(unittest.TestCase):
             exchange.assert_called_once_with("4",[])
 
 
+class DecisionsBridgeTests(unittest.TestCase):
+    def test_running_only_and_commit(self):
+        import json
+        from uuid import uuid4
+        identifier = str(uuid4())
+        batch = [{"id": identifier, "state": "PENDING"}]
+        reply = {"id": identifier, "decision": "ACCEPT", "body": "Acepto", "request_id": str(uuid4())}
+        with patch.object(m, "run", side_effect=[Mock(stdout=json.dumps({"4":batch,"22":batch})),
+                  Mock(stdout=json.dumps({"ack":[identifier]}))]) as runner, \
+             patch.object(m, "decision_exchange", return_value=[reply]) as exchange:
+            m.deliver_decisions({"4":{"state":"running"},"22":{"state":"stopped"}})
+            exchange.assert_called_once_with("4",batch)
+            self.assertEqual(json.loads(runner.call_args.kwargs["data"]), {"user_id":4,"decisions":[reply]})
+
+
 if __name__=="__main__":
     unittest.main()

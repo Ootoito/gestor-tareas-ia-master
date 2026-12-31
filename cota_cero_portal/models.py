@@ -195,3 +195,13 @@ class SeguimientoMisionMando(models.Model):
         ordering = ["-observada_en", "-pk"]
         constraints = [models.UniqueConstraint(fields=["aceptacion", "sesion"],
                                                name="cc_mando_intento_unico")]
+
+
+class RespuestaMisionMando(models.Model):
+    """Irrevocable fictional reply received after onboard transmission."""
+    destino = models.OneToOneField(DestinatarioComunicado, primary_key=True,
+                                   on_delete=models.CASCADE, related_name="respuesta_mision")
+    decision = models.CharField(max_length=6, choices=[("ACCEPT", "Aceptada"), ("REJECT", "Rechazada")])
+    texto = models.TextField()
+    solicitud = models.UUIDField(unique=True)
+    recibida_en = models.DateTimeField(auto_now_add=True)
