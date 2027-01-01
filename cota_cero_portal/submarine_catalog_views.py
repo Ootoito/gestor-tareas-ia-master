@@ -183,7 +183,7 @@ def publish(request, codigo, numero):
                     rev.publicada_por = request.user
                     rev.save(update_fields=["publicada_en", "publicada_por"])
                     record(request, "catalogo_publicar", rev)
-                    messages.success(request, "Versión publicada en el catálogo. El simulador todavía no incorpora modelos nuevos.")
+                    messages.success(request, "Versión publicada. Estará disponible para nuevas partidas si el motor confirma su compatibilidad.")
                     return redirect("cota_cero_portal:catalogo_revision", codigo=codigo, numero=numero)
         return page(request, status, screen="publish", model=model, rev=rev, form=form)
 

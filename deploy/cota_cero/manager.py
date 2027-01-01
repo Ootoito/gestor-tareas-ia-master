@@ -756,6 +756,38 @@ def deliver_correspondence(observed):
             print(f"Jugador {uid}: correspondencia pendiente ({error_code(exc)})", flush=True)
 
 
+CATALOGUE_COMMAND = INV[:-1] + ["cota_cero_catalogo_submarinos"]
+CATALOGUE_NAME = "catalogo_submarinos.json"
+CATALOGUE_MAX_BYTES = 2 * 1024 * 1024
+
+
+def publish_catalogue():
+    """Publish a read-only shared snapshot; never accept player input here."""
+    root = safe_dir(USERS)
+    require(root.st_uid == root.st_gid == 0 and not (root.st_mode & 0o022),
+            "Directorio de catálogo no protegido.")
+    path = USERS / CATALOGUE_NAME
+    if path.exists() or path.is_symlink():
+        previous = root_file(path)
+        require(not (previous.st_mode & 0o022), "Catálogo anterior no protegido.")
+    try:
+        result = run(*CATALOGUE_COMMAND, capture=True)
+        raw = result.stdout.encode("utf-8")
+        require(len(raw) <= CATALOGUE_MAX_BYTES, "Catálogo excesivo.")
+        payload = json.loads(raw)
+        require(type(payload) is dict and set(payload) == {"schema_version", "models"}
+                and type(payload["schema_version"]) is int and payload["schema_version"] == 1
+                and type(payload["models"]) is list and len(payload["models"]) <= 128,
+                "Catálogo inválido.")
+    except Exception:
+        # Never renew a stale publication on export failure.
+        if path.exists():
+            path.unlink()
+            sync_directory(path.parent)
+        raise
+    atomic_write(path, raw, 0o644)
+
+
 def private_dir(path, mode):
     st = safe_dir(path)
     require(st.st_uid == st.st_gid == 0 and stat.S_IMODE(st.st_mode) == mode,
@@ -792,6 +824,10 @@ def main():
             return
         ops.recover_routes()
         observed = reconcile(desired, ops)
+        try:
+            publish_catalogue()
+        except Exception as exc:
+            print(f"Catálogo no disponible ({error_code(exc)})", flush=True)
         report = {"schema_version": 1, "generated_at": datetime.now(timezone.utc).isoformat(),
                   "instances": observed}
         atomic_write(RUNTIME / "status.json", json.dumps(report).encode(), 0o644)

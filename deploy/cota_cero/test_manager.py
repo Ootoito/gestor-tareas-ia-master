@@ -371,5 +371,33 @@ class CorrespondenceBridgeTests(unittest.TestCase):
             exchange.assert_called_once_with("4",[])
 
 
+class CataloguePublishTests(unittest.TestCase):
+    def test_publishes_and_removes_on_failed_export(self):
+        from types import SimpleNamespace
+        import json
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)
+            payload={"schema_version":1,"models":[]}
+            with patch.object(m,"USERS",root), patch.object(m,"safe_dir",return_value=SimpleNamespace(
+                    st_uid=0,st_gid=0,st_mode=0o755)), patch.object(m,"root_file",return_value=SimpleNamespace(
+                    st_mode=0o644)), patch.object(m,"run",return_value=Mock(stdout=json.dumps(payload))), \
+                    patch.object(m,"sync_directory"), patch.object(m,"atomic_write",
+                        side_effect=lambda path, data, mode: path.write_bytes(data)) as write:
+                m.publish_catalogue()
+                path=root/m.CATALOGUE_NAME
+                self.assertEqual(json.loads(path.read_text()),payload)
+                self.assertEqual(write.call_args.args[2],0o644)
+                with patch.object(m,"run",side_effect=RuntimeError("export failed")):
+                    with self.assertRaises(RuntimeError):m.publish_catalogue()
+                self.assertFalse(path.exists())
+
+    def test_rejects_unprotected_directory(self):
+        from types import SimpleNamespace
+        with patch.object(m,"safe_dir",return_value=SimpleNamespace(st_uid=0,st_gid=0,st_mode=0o777)), \
+                patch.object(m,"run") as run:
+            with self.assertRaises(RuntimeError):m.publish_catalogue()
+            run.assert_not_called()
+
+
 if __name__=="__main__":
     unittest.main()
