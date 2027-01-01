@@ -18,7 +18,7 @@ from django.views.decorators.vary import vary_on_cookie
 from .admin_audit import audit
 from .models import ModeloSubmarino, RevisionSubmarino
 from .services import diseno_submarinos_autorizado, es_administrador_tecnico
-from .submarine_catalog import new_template_parameters, parameter_schema, validate_parameters, export_document
+from .submarine_catalog import new_template_parameters, parameter_schema, export_document, catalogue_coverage
 from .submarine_catalog_forms import CreateModelForm, RevisionForm, PublishForm, NewRevisionForm
 
 
@@ -114,6 +114,32 @@ def new_revision(request, codigo):
     return page(request, screen="new_version", model=model, form=form)
 
 
+
+COVERAGE_LABELS = {
+    "NOT_INSTALLED": "No instalado",
+    "AGGREGATE": "Estado y recursos de grupo",
+    "INDIVIDUAL_STATE": "Disponibilidad individual; recursos comunes",
+    "DECLARED_ONLY": "Cantidad informativa",
+    "UNSPECIFIED": "Sin especificar",
+}
+ORIGIN_LABELS = {"DECLARED": "Declarado", "INFERRED": "Inferido por compatibilidad",
+                 "UNSPECIFIED": "Sin especificar"}
+EQUIPMENT_LABELS = {"diesel": "Grupos diésel", "aip": "Unidades AIP", "nuclear": "Reactores",
+                    "battery": "Grupos de baterías", "motor": "Motores", "shaft": "Ejes"}
+
+
+def coverage_context(family, parameters, source):
+    try:
+        capabilities = catalogue_coverage(family, parameters)
+    except ValidationError:
+        return {"coverage_error": True, "coverage_source": source}
+    return {"coverage_rows": [
+        {"label": EQUIPMENT_LABELS[key], "count": item["count"],
+         "coverage": COVERAGE_LABELS[item["coverage"]], "origin": ORIGIN_LABELS[item["origin"]]}
+        for key, item in capabilities.items()
+    ], "coverage_source": source}
+
+
 def initial(rev):
     return {**rev.parametros, "nombre": rev.nombre, "descripcion": rev.descripcion, "edicion": rev.edicion}
 
@@ -131,6 +157,8 @@ def revision_detail(request, codigo, numero):
         form = RevisionForm(request.POST if request.method == "POST" else None,
                             family=model.familia, initial=initial(rev), legacy_readonly=published and legacy, published=published)
         status = 200
+        coverage = coverage_context(model.familia, rev.parametros, "Versión guardada")
+        preview = False
         if request.method == "POST":
             if published:
                 return page(request, 409, screen="conflict", model=model, conflict="Las versiones publicadas no se modifican. Crea un borrador nuevo.")
@@ -138,6 +166,9 @@ def revision_detail(request, codigo, numero):
                 if form.cleaned_data["edicion"] != rev.edicion:
                     form.add_error(None, "El borrador ha cambiado. Recarga antes de editar.")
                     status = 409
+                elif request.POST.get("intent") == "preview":
+                    coverage = coverage_context(model.familia, form.cleaned_data["parameters"], "Borrador sin guardar")
+                    preview = True
                 else:
                     rev.nombre = form.cleaned_data["nombre"]
                     rev.descripcion = form.cleaned_data["descripcion"]
@@ -151,7 +182,8 @@ def revision_detail(request, codigo, numero):
         if published:
             for field in form.fields.values():
                 field.disabled = True
-        return page(request, status, screen="revision", model=model, rev=rev, form=form, published=published, legacy=legacy)
+        return page(request, status, screen="revision", model=model, rev=rev, form=form, published=published, legacy=legacy,
+                    preview=preview, **coverage)
 
 
 @designer
@@ -175,7 +207,7 @@ def publish(request, codigo, numero):
                 status = 409
             else:
                 try:
-                    validate_parameters(model.familia, rev.parametros)
+                    catalogue_coverage(model.familia, rev.parametros)
                 except ValidationError as error:
                     form.add_error(None, error)
                 else:
@@ -185,7 +217,8 @@ def publish(request, codigo, numero):
                     record(request, "catalogo_publicar", rev)
                     messages.success(request, "Versión publicada. Estará disponible para nuevas partidas si el motor confirma su compatibilidad.")
                     return redirect("cota_cero_portal:catalogo_revision", codigo=codigo, numero=numero)
-        return page(request, status, screen="publish", model=model, rev=rev, form=form)
+        return page(request, status, screen="publish", model=model, rev=rev, form=form,
+                    **coverage_context(model.familia, rev.parametros, "Versión guardada"))
 
 
 @designer

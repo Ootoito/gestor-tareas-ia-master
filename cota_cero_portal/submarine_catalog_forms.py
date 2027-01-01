@@ -49,7 +49,12 @@ class RevisionForm(forms.Form):
                 self.fields[key] = forms.IntegerField(label=label, required=False, min_value=0, max_value=16)
             if not published and "reactor_count" not in self.initial and "battery_capacity_kwh" in self.initial:
                 self.initial.update(default_equipment(family, self.initial))
-            self.fields["reactor_count"].help_text = "Cantidades de equipos del simulador; 0 si no está instalado."
+            for key in EQUIPMENT_FIELDS[:-1]:
+                self.fields[key].help_text = "0 si no está instalado. La cantidad no multiplica la potencia ni la reserva."
+            self.fields["reactor_count"].help_text = "Disponibilidad individual en perfiles con unidades declaradas; recursos comunes."
+            self.fields["shaft_count"].help_text = "Cantidad informativa; vacío si no se especifica."
+        self.fields["motor_count"].help_text = "Cantidad informativa; no crea mandos independientes."
+        self.fields["rated_propulsion_kw"].help_text = "Valor nominal declarado, independiente de la carga de referencia de simulación."
         for key, (title, low, high) in NUMBER_FIELDS.items():
             self.fields[key] = forms.FloatField(label=title, min_value=low, max_value=high,
                                                 widget=forms.NumberInput(attrs={"step": "any"}))

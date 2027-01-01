@@ -1,4 +1,4 @@
-"""Versions 1 and 2 of the fictional, inert COTA CERO catalogue document.
+"""Versions 1, 2 and 3 of the fictional, inert COTA CERO catalogue document.
 
 No execution, weapon trajectories, operating procedures, or real vessel data.
 Names mirror legacy game parameters so a later adapter can be tested explicitly.
@@ -6,6 +6,8 @@ Names mirror legacy game parameters so a later adapter can be tested explicitly.
 from math import isfinite
 
 from django.core.exceptions import ValidationError
+
+from .equipment_coverage import equipment_capabilities
 
 SCHEMA_VERSION = 3
 FAMILIES = (
@@ -229,3 +231,14 @@ def export_document(revision):
         "description": revision.descripcion,
         "parameters": validate_parameters(revision.modelo.familia, revision.parametros),
     }
+
+
+def catalogue_coverage(family, parameters):
+    """Read-only projection of an admissible catalogue revision."""
+    validate_parameters(family, parameters)
+    declared = parameter_schema(parameters) == 3
+    equipment = default_equipment(family, parameters)
+    if declared:
+        equipment = {key: parameters[key] for key in equipment}
+    equipment.update(motor_count=parameters["motor_count"], declared=declared)
+    return equipment_capabilities(equipment)
