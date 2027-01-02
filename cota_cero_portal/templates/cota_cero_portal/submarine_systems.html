@@ -1,0 +1,35 @@
+<fieldset id="optional-systems" aria-labelledby="optional-systems-title">
+<legend id="optional-systems-title">Sistemas y equipamiento instalado</legend>
+{% if systems_error %}
+<p role="alert">No se puede interpretar la declaración guardada.</p>
+{% else %}
+<p class="muted">{{ systems_source }} · {% if systems_declared %}Declaración explícita de equipos{% else %}Formato anterior, sin declaración explícita{% endif %}</p>
+{% endif %}
+{% if published %}
+{% if systems_rows %}
+<div class="table-wrap"><table><thead><tr><th>Equipo</th><th>Estado declarado</th></tr></thead><tbody>
+{% for row in systems_rows %}<tr><td>{{ row.label }}</td><td>{{ row.state }}</td></tr>{% endfor %}
+</tbody></table></div>
+{% endif %}
+{% else %}
+{% if systems_declared %}<p role="status">Sistemas declarados. Los equipos con interfaz implementada estarán disponibles al iniciar una partida compatible.</p>{% endif %}
+<div class="field">{{ form.system_mode.label_tag }}{{ form.system_mode }}{{ form.system_mode.errors }}
+<p class="help">Puedes conservar el modelo compatible anterior. Si declaras equipos, el borrador se guardará en el esquema 4 para su publicación y selección en el simulador compatible.</p></div>
+<div id="optional-systems-fields" class="catalog-grid">
+{% for field in form.system_fields %}<div class="field">{{ field.label_tag }}{{ field }}{{ field.errors }}</div>{% endfor %}
+</div>
+{% endif %}
+{% if station_design %}
+<section aria-labelledby="station-design-title" id="station-design">
+<h3 id="station-design-title">Distribución de estaciones</h3>
+<p class="muted">{% if station_design.preview %}Distribución prevista al iniciar una partida con este modelo. Las estaciones básicas y el registro de comunicaciones se conservan.{% else %}Funciones anteriores compatibles, inferidas del software.{% endif %}</p>
+<div class="table-wrap"><table><thead><tr><th>Estación</th><th>Disponibilidad</th><th>Equipamiento</th></tr></thead><tbody>
+{% for group in station_design.groups %}
+<tr data-group="{{ group.key }}" data-state="{{ group.state }}" data-visible="{% if group.visible_in_design %}true{% else %}false{% endif %}">
+<th scope="row">{{ group.label }}</th><td>{{ group.state_label }}</td><td>
+{% for system in group.systems %}<div data-system="{{ system.key }}" data-state="{{ system.state }}">{{ system.label }}: {{ system.state_label }}</div>{% empty %}—{% endfor %}
+</td></tr>{% endfor %}
+</tbody></table></div>
+</section>
+{% endif %}
+</fieldset>

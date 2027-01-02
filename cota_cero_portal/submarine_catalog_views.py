@@ -18,8 +18,10 @@ from django.views.decorators.vary import vary_on_cookie
 from .admin_audit import audit
 from .models import ModeloSubmarino, RevisionSubmarino
 from .services import diseno_submarinos_autorizado, es_administrador_tecnico
-from .submarine_catalog import new_template_parameters, parameter_schema, export_document, catalogue_coverage
-from .submarine_catalog_forms import CreateModelForm, RevisionForm, PublishForm, NewRevisionForm
+from .submarine_catalog import new_template_parameters, parameter_schema, export_document, catalogue_coverage, validate_parameters
+from .submarine_catalog_forms import CreateModelForm, RevisionForm, PublishForm, NewRevisionForm, SYSTEM_LABELS
+from .optional_systems import system_declarations
+from .station_layout import station_layout
 
 
 def designer(view):
@@ -140,6 +142,24 @@ def coverage_context(family, parameters, source):
     ], "coverage_source": source}
 
 
+def systems_context(family, parameters, source):
+    try:
+        # Validate all parameters before presenting a declaration.
+        validate_parameters(family, parameters)
+        declarations = system_declarations(parameters)
+    except (ValidationError, ValueError):
+        return {"systems_error": True, "systems_source": source}
+    rows = []
+    for key, item in declarations.items():
+        state = ("Sin especificar" if item["installed"] is None else
+                 "Función existente (inferida)" if item["origin"] == "INFERRED" else
+                 "Instalado" if item["installed"] else "No instalado")
+        rows.append({"label": SYSTEM_LABELS[key], "state": state})
+    return {"systems_rows": rows, "systems_source": source,
+            "systems_declared": "installed_systems" in parameters,
+            "station_design": station_layout(parameters)}
+
+
 def initial(rev):
     return {**rev.parametros, "nombre": rev.nombre, "descripcion": rev.descripcion, "edicion": rev.edicion}
 
@@ -151,13 +171,15 @@ def revision_detail(request, codigo, numero):
         rev = get_object_or_404(model.versiones, numero=numero)
         published = rev.publicada_en is not None
         try:
-            legacy = parameter_schema(rev.parametros) == 1
+            schema = parameter_schema(rev.parametros)
+            legacy = schema == 1
         except ValidationError:
             return page(request, 409, screen="conflict", model=model, conflict="Los parámetros guardados no tienen un formato admitido.")
         form = RevisionForm(request.POST if request.method == "POST" else None,
                             family=model.familia, initial=initial(rev), legacy_readonly=published and legacy, published=published)
         status = 200
         coverage = coverage_context(model.familia, rev.parametros, "Versión guardada")
+        systems = systems_context(model.familia, rev.parametros, "Versión guardada")
         preview = False
         if request.method == "POST":
             if published:
@@ -168,6 +190,7 @@ def revision_detail(request, codigo, numero):
                     status = 409
                 elif request.POST.get("intent") == "preview":
                     coverage = coverage_context(model.familia, form.cleaned_data["parameters"], "Borrador sin guardar")
+                    systems = systems_context(model.familia, form.cleaned_data["parameters"], "Borrador sin guardar")
                     preview = True
                 else:
                     rev.nombre = form.cleaned_data["nombre"]
@@ -183,7 +206,7 @@ def revision_detail(request, codigo, numero):
             for field in form.fields.values():
                 field.disabled = True
         return page(request, status, screen="revision", model=model, rev=rev, form=form, published=published, legacy=legacy,
-                    preview=preview, **coverage)
+                    preview=preview, **coverage, **systems)
 
 
 @designer

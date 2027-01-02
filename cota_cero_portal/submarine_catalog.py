@@ -1,15 +1,17 @@
-"""Versions 1, 2 and 3 of the fictional, inert COTA CERO catalogue document.
+"""Versions 1, 2, 3 and 4 of the fictional, inert COTA CERO catalogue document.
 
 No execution, weapon trajectories, operating procedures, or real vessel data.
 Names mirror legacy game parameters so a later adapter can be tested explicitly.
 """
 from math import isfinite
 
+from .optional_systems import validate_installed_systems
+
 from django.core.exceptions import ValidationError
 
 from .equipment_coverage import equipment_capabilities
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 FAMILIES = (
     ("DE", "Diésel-eléctrico"),
     ("AIP", "Diésel-eléctrico / AIP"),
@@ -88,6 +90,7 @@ MAX_CATALOG_CAPACITY = 256  # catalogue data limit only; runtime remains unchang
 EXPECTED_V2 = EXPECTED | set(CAPACITY_FIELDS) | set(LAUNCHER_FIELDS) | {"cruise_launch_system"}
 EQUIPMENT_FIELDS = ("diesel_generator_count", "aip_unit_count", "reactor_count", "battery_group_count", "shaft_count")
 EXPECTED_V3 = EXPECTED_V2 | set(EQUIPMENT_FIELDS)
+EXPECTED_V4 = EXPECTED_V3 | {"installed_systems"}
 
 def default_equipment(family, parameters):
     return dict(diesel_generator_count=int(family != "NUC"),
@@ -106,6 +109,8 @@ def parameter_schema(parameters):
             return 2
         if set(parameters) == EXPECTED_V3:
             return 3
+        if set(parameters) == EXPECTED_V4:
+            return 4
     raise ValidationError("Conjunto de parámetros no admitido.")
 
 
@@ -164,7 +169,7 @@ def validate_parameters(family, parameters):
             raise ValidationError("La familia AIP requiere reserva, potencia y consumo AIP positivos.")
     elif any(p[k] for k in AIP):
         raise ValidationError("Solo la familia AIP admite recursos AIP.")
-    if version == 3:
+    if version >= 3:
         expected = default_equipment(family, p)
         for key in EQUIPMENT_FIELDS:
             value = p[key]
@@ -177,6 +182,11 @@ def validate_parameters(family, parameters):
                     raise ValidationError("Número de ejes: positivo o sin especificar.")
             elif bool(value) != bool(expected[key]):
                 raise ValidationError("Cantidad de equipos incompatible con familia y recursos: " + key)
+    if version == 4:
+        try:
+            validate_installed_systems(p["installed_systems"])
+        except ValueError as exc:
+            raise ValidationError(str(exc)) from exc
     return parameters
 
 
@@ -236,7 +246,7 @@ def export_document(revision):
 def catalogue_coverage(family, parameters):
     """Read-only projection of an admissible catalogue revision."""
     validate_parameters(family, parameters)
-    declared = parameter_schema(parameters) == 3
+    declared = parameter_schema(parameters) >= 3
     equipment = default_equipment(family, parameters)
     if declared:
         equipment = {key: parameters[key] for key in equipment}

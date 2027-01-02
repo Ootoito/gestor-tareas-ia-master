@@ -50,10 +50,11 @@
 <p class="muted">{{ model.get_familia_display }} · {% if published %}<span class="positive">Versión publicada (solo lectura)</span>{% else %}Borrador{% endif %}</p>
 <p class="muted">Configuración del catálogo. Las tres familias actuales requieren los recursos indicados; otras configuraciones no están admitidas todavía. La capacidad total del pañol se calcula a partir de las tres categorías. Publicar no modifica el armamento de una partida.</p>
 {% if legacy %}<p class="muted">{% if published %}Esta versión anterior conserva su capacidad total sin desglose.{% else %}La versión anterior declaraba {{ rev.parametros.inventory_budget }} unidades sin reparto. Introduce las cantidades explícitamente y guarda el borrador antes de publicarlo.{% endif %}</p>{% endif %}
-<div class="toolbar"><a class="action" href="{% url 'cota_cero_portal:catalogo_modelo' model.codigo %}">Historial de versiones</a>{% if published %}<a class="primary" href="{% url 'cota_cero_portal:catalogo_descargar' model.codigo rev.numero %}">Descargar JSON</a>{% elif not legacy %}<a class="action" href="{% url 'cota_cero_portal:catalogo_publicar' model.codigo rev.numero %}">Publicar versión guardada</a>{% endif %}</div>
+<div class="toolbar"><a class="action" href="{% url 'cota_cero_portal:catalogo_modelo' model.codigo %}">Historial de versiones</a>{% if published %}<a class="primary" href="{% url 'cota_cero_portal:catalogo_descargar' model.codigo rev.numero %}">Descargar JSON</a>{% elif not legacy and not systems_error %}<a class="action" href="{% url 'cota_cero_portal:catalogo_publicar' model.codigo rev.numero %}">Publicar versión guardada</a>{% endif %}</div>
 {% include "cota_cero_portal/submarine_coverage.html" %}
 <form class="catalog-form admin-form" method="post">
 {% csrf_token %}{{ form.edicion }}{{ form.edicion.errors }}{{ form.non_field_errors }}
+{% include "cota_cero_portal/submarine_systems.html" %}
 {% for title,fields in form.sections %}<fieldset><legend>{{ title }}</legend>
 {% if title == "Configuración de unidades energéticas" %}<p class="muted">{% if published and not form.has_equipment %}Versión anterior sin declaración de unidades: consulta las cantidades inferidas en Cobertura del simulador.{% elif not published %}Introduce las cuatro cantidades energéticas (0 donde no exista equipo). Los ejes son opcionales. Comprueba los datos sin guardar para revisar la cobertura del nuevo perfil.{% endif %}</p>{% endif %}
 {% if title == "Recursos y energía de simulación" %}<p class="muted">{% if model.familia == "NUC" %}Familia nuclear: reserva abstracta nuclear positiva; campos diésel y AIP a cero.{% elif model.familia == "AIP" %}Familia AIP: batería, diésel y AIP positivos; reserva nuclear a cero.{% else %}Familia diésel-eléctrica: batería y diésel positivos; campos AIP y reserva nuclear a cero.{% endif %}</p>{% endif %}
@@ -75,5 +76,5 @@
 <h1>Operación no disponible</h1><p>{{ conflict }}</p><a class="action" href="{% url 'cota_cero_portal:catalogo_modelo' model.codigo %}">Volver al modelo</a>
 {% endif %}
 </div></main></div>
-{% if screen == "revision" and not published %}<script src="{% static 'cota_cero_portal/submarine_catalog_inventory.js' %}?v=F01.30.01A" defer></script>{% endif %}
+{% if screen == "revision" and not published %}<script src="{% static 'cota_cero_portal/submarine_catalog_inventory.js' %}?v=F01.30.01A" defer></script><script src="{% static 'cota_cero_portal/submarine_catalog_systems.js' %}?v=F01.33.02" defer></script>{% endif %}
 </body></html>

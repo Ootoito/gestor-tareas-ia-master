@@ -1,9 +1,29 @@
+from copy import deepcopy
+
 from django import forms
 from django.core.exceptions import ValidationError
 
 from .models import ModeloSubmarino
 from .submarine_catalog import EQUIPMENT_FIELDS, default_equipment
+from .optional_systems import SYSTEM_KEYS
 from .submarine_catalog import GROUPS, NUMBER_FIELDS, FLAGS, CAPACITY_FIELDS, LAUNCHER_FIELDS, CRUISE_SYSTEMS, MAX_CATALOG_CAPACITY, validate_parameters
+
+# Order follows the stable schema, with human-readable names for the editor.
+SYSTEM_LABELS = {
+    "sonar_passive": "Sonar pasivo",
+    "sonar_active": "Sonar activo",
+    "periscope_optical": "Periscopio óptico",
+    "mast_optronic": "Mástil optrónico",
+    "radar": "Radar",
+    "radio_mast": "Antena de mástil",
+    "radio_buoy": "Antena de boya",
+    "navigation_chart": "Carta de navegación",
+    "navigation_instruments": "Instrumentación de navegación",
+    "safety_monitoring": "Supervisión de seguridad",
+}
+SYSTEM_MODE_LEGACY = "LEGACY"
+SYSTEM_MODE_DECLARED = "DECLARED"
+SYSTEM_CHOICES = (("", "Seleccionar"), ("YES", "Instalado"), ("NO", "No instalado"))
 
 
 class CreateModelForm(forms.ModelForm):
@@ -30,6 +50,27 @@ class RevisionForm(forms.Form):
         self.family = family
         self.legacy_readonly = legacy_readonly
         self.has_equipment = "reactor_count" in self.initial
+        self.has_systems = "installed_systems" in self.initial
+        self.system_fields = []
+        if not published:
+            # Declaration is explicit opt-in for existing v1–3 drafts. Once
+            # recorded, it cannot be silently removed or downgraded.
+            choices = ((SYSTEM_MODE_LEGACY, "Conservar formato anterior"),
+                       (SYSTEM_MODE_DECLARED, "Declarar los sistemas instalados"))
+            if self.has_systems:
+                choices = choices[1:]
+            self.fields["system_mode"] = forms.ChoiceField(
+                label="Configuración de sistemas", choices=choices, required=False)
+            self.initial["system_mode"] = SYSTEM_MODE_DECLARED if self.has_systems else SYSTEM_MODE_LEGACY
+            for key in SYSTEM_KEYS:
+                field = "system_" + key
+                self.fields[field] = forms.ChoiceField(label=SYSTEM_LABELS[key],
+                    choices=SYSTEM_CHOICES, required=False)
+                if self.has_systems:
+                    stored = self.initial["installed_systems"]
+                    value = stored.get(key) if isinstance(stored, dict) else None
+                    self.initial[field] = "YES" if value is True else "NO" if value is False else ""
+                self.system_fields.append(self[field])
         if not legacy_readonly:
             self.fields.pop("torpedo_module")
             self.fields.pop("cruise_module")
@@ -88,6 +129,32 @@ class RevisionForm(forms.Form):
                 self.add_error(None, "Completa las cuatro cantidades energéticas, con 0 para las no instaladas.")
                 return data
             parameters.update({key: data[key] for key in EQUIPMENT_FIELDS})
+        # Browsers submit one value per select. Reject ambiguous submissions.
+        if hasattr(self.data, "getlist"):
+            for name in ("system_mode", *("system_" + key for key in SYSTEM_KEYS)):
+                if name in self.fields and len(self.data.getlist(name)) > 1:
+                    self.add_error(name, "No se admiten valores repetidos.")
+            if self.errors:
+                return data
+        mode = data.get("system_mode")
+        values = {key: data.get("system_" + key, "") for key in SYSTEM_KEYS}
+        if mode == SYSTEM_MODE_DECLARED:
+            missing = [key for key, value in values.items() if not value]
+            if missing:
+                for key in missing:
+                    self.add_error("system_" + key, "Indica si el equipo está instalado.")
+                return data
+            if not all(key in parameters for key in EQUIPMENT_FIELDS):
+                self.add_error(None, "Completa las cantidades energéticas antes de declarar los sistemas.")
+                return data
+            parameters["installed_systems"] = {key: value == "YES" for key, value in values.items()}
+        elif any(values.values()):
+            self.add_error("system_mode", "Selecciona la declaración de sistemas para guardar estos valores.")
+            return data
+        elif self.has_systems:
+            # Backwards compatibility for older requests without the new
+            # controls. A declared draft cannot lose its declaration.
+            parameters["installed_systems"] = deepcopy(self.initial["installed_systems"])
         try:
             validate_parameters(self.family, parameters)
         except ValidationError as error:
